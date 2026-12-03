@@ -137,7 +137,6 @@ const clientes: ImportEntity = {
   notes: [
     "La sede solo se crea si la fila trae dirección, y el contacto solo si trae nombre.",
     "Si el NIT viene sin dígito de verificación, se calcula con el algoritmo de la DIAN.",
-    "Un cliente en estado Activo necesita NIT: sin él no se le puede facturar.",
   ],
   fields: [
     {

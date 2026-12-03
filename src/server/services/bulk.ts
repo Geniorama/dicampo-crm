@@ -76,7 +76,6 @@ async function clients(user: SessionUser, input: BulkInput<"clientes">) {
       select: {
         sequence: true,
         businessName: true,
-        nit: true,
         _count: {
           select: {
             orders: true,
@@ -99,9 +98,6 @@ async function clients(user: SessionUser, input: BulkInput<"clientes">) {
         await updateClient(user, id, { ownerId: input.ownerId });
         break;
       case "estado":
-        if (input.status === ClientStatus.ACTIVO && !client.nit) {
-          throw new BusinessRuleError("Un cliente activo necesita NIT para poder facturarle.");
-        }
         await updateClient(user, id, { status: input.status });
         break;
       case "tipo":

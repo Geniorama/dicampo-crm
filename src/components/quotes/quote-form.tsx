@@ -372,10 +372,6 @@ export function QuoteForm({
         setFormError("Escribe el nombre del cliente nuevo (mínimo 3 letras).");
         return;
       }
-      if (newClient.nit.replace(/\D/g, "").length < 5) {
-        setFormError("Escribe la cédula o NIT del cliente nuevo.");
-        return;
-      }
       if (!newClient.phone.trim()) {
         setFormError("Escribe el teléfono o WhatsApp del cliente nuevo.");
         return;
@@ -611,7 +607,7 @@ export function QuoteForm({
                   />
                 )}
               </Field>
-              <Field id="newClientNit" label="Cédula o NIT" required>
+              <Field id="newClientNit" label="Cédula o NIT (opcional)">
                 {(props) => (
                   <Input
                     {...props}

@@ -25,11 +25,12 @@ const optionalText = (max = 255) =>
     .transform((value) => (value === "" ? undefined : value))
     .optional();
 
-const nitSchema = z
+/** Opcional: vacío es "sin NIT"; si se escribe algo, tiene que ser un NIT. */
+export const nitSchema = z
   .string()
   .trim()
-  .transform(onlyDigits)
-  .refine((value) => value.length >= 5 && value.length <= 15, {
+  .transform((value) => (value === "" ? undefined : onlyDigits(value)))
+  .refine((value) => value === undefined || (value.length >= 5 && value.length <= 15), {
     message: "El NIT debe tener entre 5 y 15 dígitos",
   });
 
@@ -43,7 +44,12 @@ const clientBaseSchema = z
       .max(200),
     tradeName: optionalText(200),
     nit: nitSchema.optional(),
-    nitDv: z.string().trim().regex(/^\d$/, "El DV es un solo dígito").optional(),
+    nitDv: z
+      .string()
+      .trim()
+      .regex(/^\d?$/, "El DV es un solo dígito")
+      .transform((value) => (value === "" ? undefined : value))
+      .optional(),
     type: z.enum(ClientType).default(ClientType.OTRO),
     status: z.enum(ClientStatus).default(ClientStatus.PROSPECTO),
     email: z.string().trim().email("Correo no válido").optional().or(z.literal("").transform(() => undefined)),
@@ -79,15 +85,6 @@ export const clientCreateSchema = clientBaseSchema.superRefine((data, ctx) => {
           message: `El dígito de verificación no corresponde al NIT (debería ser ${expected}).`,
         });
       }
-    }
-
-    // Un cliente ACTIVO debe tener con quién facturarse.
-    if (data.status === ClientStatus.ACTIVO && !data.nit) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["nit"],
-        message: "Un cliente activo necesita NIT para poder facturarle.",
-      });
     }
   });
 

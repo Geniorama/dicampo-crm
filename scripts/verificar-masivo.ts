@@ -39,7 +39,7 @@ async function main() {
   await prisma.activity.create({
     data: { type: "NOTA", subject: `${TAG} nota`, userId: admin.id, clientId: busy.id },
   });
-  assert.deepEqual(await outcomes("clientes", { ids: [empty.id, busy.id], action: "estado", status: "ACTIVO" }), ["error", "error"]);
+  assert.deepEqual(await outcomes("clientes", { ids: [empty.id, busy.id], action: "estado", status: "ACTIVO" }), ["actualizado", "actualizado"]);
   assert.deepEqual(await outcomes("clientes", { ids: [empty.id, busy.id], action: "tipo", type: "OTRO" }), ["actualizado", "actualizado"]);
   assert.deepEqual(await outcomes("clientes", { ids: [empty.id, busy.id, "noexiste"], action: "borrar" }), ["borrado", "desactivado", "error"]);
   assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: busy.id } })).status, "INACTIVO");

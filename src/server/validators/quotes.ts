@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BillingMode, ClientType, QuoteStatus } from "@/generated/prisma/enums";
-import { onlyDigits } from "@/lib/nit";
+import { nitSchema } from "./clients";
 import { orderItemSchema } from "./orders";
 import { localDateSchema } from "./reports";
 
@@ -29,13 +29,7 @@ export const newClientAddressSchema = z.object({
 /** Cliente que se crea al cotizar: queda como prospecto del asesor. */
 export const newClientSchema = z.object({
   businessName: requiredText("El nombre es obligatorio", 200).min(3, "El nombre es muy corto"),
-  nit: z
-    .string()
-    .trim()
-    .transform(onlyDigits)
-    .refine((value) => value.length >= 5 && value.length <= 15, {
-      message: "La cédula o NIT es obligatoria (entre 5 y 15 dígitos)",
-    }),
+  nit: nitSchema.optional(),
   phone: requiredText("El teléfono o WhatsApp es obligatorio", 50),
   email: z.string().trim().email("Correo no válido").optional().or(z.literal("").transform(() => undefined)),
   type: z.enum(ClientType),
