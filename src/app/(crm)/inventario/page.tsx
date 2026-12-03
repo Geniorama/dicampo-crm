@@ -5,6 +5,8 @@ import { differenceInCalendarDays } from "date-fns";
 import { requireUserPage, isAdmin, STOCK_VIEW_ROLES, INVENTORY_ROLES } from "@/server/guards";
 import { getStockSummary, listLots } from "@/server/services/inventory";
 import { lotListQuerySchema } from "@/server/validators/inventory";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { lotBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { ImportLink } from "@/components/import/import-link";
@@ -165,10 +167,12 @@ export default async function InventoryPage({
             description="Registra una entrada de producción para empezar a controlar el inventario."
           />
         ) : (
+          <BulkTable entity="lotes" ids={lots.items.map((lot) => lot.id)} actions={isAdmin(user) ? lotBulkActions : []}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <BulkHeaderCell />
                   <th scope="col" className="px-4 py-2 font-medium">Lote</th>
                   <th scope="col" className="px-4 py-2 font-medium">Producto</th>
                   <th scope="col" className="px-4 py-2 font-medium">Producción</th>
@@ -198,7 +202,8 @@ export default async function InventoryPage({
                       key={lot.id}
                       className="border-b border-border last:border-0 hover:bg-muted"
                     >
-                      <td className="px-4 py-2.5 font-medium text-foreground">
+                      <BulkCell id={lot.id} label={lot.lotCode} />
+                    <td className="px-4 py-2.5 font-medium text-foreground">
                         {lot.lotCode}
                       </td>
                       <td className="px-4 py-2.5 text-muted-foreground">
@@ -256,6 +261,7 @@ export default async function InventoryPage({
               </tbody>
             </table>
           </div>
+          </BulkTable>
         )}
 
         <Pagination

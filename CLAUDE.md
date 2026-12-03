@@ -124,13 +124,15 @@ src/
   una cotización la atribuye a quien cotizó. Un ADMIN corrige el vendedor de
   cualquier pedido, en cualquier estado (`PATCH /api/pedidos/:id/vendedor`):
   es lo que cuentan metas y reportes.
+- **Acciones masivas** (solo ADMIN; `services/bulk.ts`, `POST /api/masivo/:tabla`, `components/bulk/`): clientes, cotizaciones, pedidos, productos, lotes, rutas y usuarios. Cada fila pasa por el servicio de su módulo y falla sola, con informe por fila. **«Borrar» es seguro**: solo elimina lo que no tiene historia; lo demás se desactiva (clientes, productos, usuarios), se bloquea (lotes) o se anula/cancela (cotizaciones, pedidos, rutas; una ruta recurrente nunca se elimina). Máximo 50 ids por petición; la interfaz envía lotes de 20. Para sumar una acción: esquema en `validators/bulk.ts`, caso en el servicio y definición en `components/bulk/actions.ts`. Comprobación: `npx tsx scripts/verificar-masivo.ts`.
 - **Histórico inmutable**: `OrderItem` guarda *snapshots* de nombre, SKU,
   presentación, precio **e IVA**. Cambiar el catálogo o subir la lista de
   precios no altera ningún pedido ya creado; los nuevos sí toman los valores
   actualizados. Está verificado end-to-end: no lo rompas al tocar pedidos.
 - **Catálogo**: escritura solo para ADMIN — los precios son decisión comercial,
   no de operación. Productos y variantes **no se borran**, se desactivan
-  (los pedidos históricos los referencian). El SKU se genera del sabor con
+  (los pedidos históricos los referencian); la única excepción es el borrado
+  masivo de un producto sin ventas ni inventario. El SKU se genera del sabor con
   `buildSku`; el IVA se elige de una lista cerrada (0/5/19 %) porque escribir
   "19" en vez de "0.19" multiplicaría el impuesto por cien.
 

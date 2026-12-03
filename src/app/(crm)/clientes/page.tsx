@@ -5,6 +5,8 @@ import { Plus } from "lucide-react";
 import { requireUserPage, SALES_ROLES } from "@/server/guards";
 import { listClients } from "@/server/services/clients";
 import { clientListQuerySchema } from "@/server/validators/clients";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { clientBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { ImportLink } from "@/components/import/import-link";
@@ -43,6 +45,8 @@ export default async function ClientsPage({
   // listado se renderiza en el servidor, sin JavaScript de cliente.
   const query = clientListQuerySchema.parse(flattenSearchParams(params));
   const { items, total, page, totalPages } = await listClients(user, query);
+
+  const bulkActions = user.role === "ADMIN" ? await clientBulkActions() : [];
 
   return (
     <div className="space-y-5">
@@ -148,10 +152,12 @@ export default async function ClientsPage({
             description="Ajusta los filtros o registra un cliente nuevo."
           />
         ) : (
+          <BulkTable entity="clientes" ids={items.map((client) => client.id)} actions={bulkActions}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <BulkHeaderCell />
                   <th scope="col" className="px-4 py-2 font-medium">Código</th>
                   <th scope="col" className="px-4 py-2 font-medium">Cliente</th>
                   <th scope="col" className="px-4 py-2 font-medium">NIT</th>
@@ -167,6 +173,7 @@ export default async function ClientsPage({
                     key={client.id}
                     className="border-b border-border last:border-0 hover:bg-muted"
                   >
+                    <BulkCell id={client.id} label={client.businessName} />
                     <td className="tabular px-4 py-2.5 text-muted-foreground">
                       {formatClientCode(client.sequence)}
                     </td>
@@ -205,6 +212,7 @@ export default async function ClientsPage({
               </tbody>
             </table>
           </div>
+          </BulkTable>
         )}
 
         <Pagination pathname="/clientes" params={params} page={page} totalPages={totalPages} total={total} />

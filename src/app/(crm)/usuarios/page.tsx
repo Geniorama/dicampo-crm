@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { requireAdminPage } from "@/server/guards";
 import { listUsers } from "@/server/services/users";
 import { userListQuerySchema } from "@/server/validators/users";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { userBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -110,10 +112,12 @@ export default async function UsersPage({
             description="Ajusta los filtros o crea una cuenta nueva."
           />
         ) : (
+          <BulkTable entity="usuarios" ids={users.map((user) => user.id)} actions={userBulkActions}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <BulkHeaderCell />
                   <th scope="col" className="px-4 py-2 font-medium">Usuario</th>
                   <th scope="col" className="px-4 py-2 font-medium">Rol</th>
                   <th scope="col" className="px-4 py-2 font-medium">Carga</th>
@@ -130,7 +134,8 @@ export default async function UsersPage({
                       key={user.id}
                       className="border-b border-border last:border-0 align-top"
                     >
-                      <td className="px-4 py-3">
+                      <BulkCell id={user.id} label={user.name} />
+                    <td className="px-4 py-3">
                         <p className="flex items-center gap-2 font-medium text-foreground">
                           {user.name}
                           {isSelf && <Badge tone="primary">Tú</Badge>}
@@ -172,6 +177,7 @@ export default async function UsersPage({
               </tbody>
             </table>
           </div>
+          </BulkTable>
         )}
       </Card>
     </div>

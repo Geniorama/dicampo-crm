@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { requireUserPage, ORDER_ROLES } from "@/server/guards";
 import { groupByZone, listOrderBoard, sumByFlavor, type OrderBoardRow } from "@/server/services/order-board";
 import { orderBoardQuerySchema } from "@/server/validators/order-board";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { orderBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { DispatchNoteCell } from "@/components/orders/dispatch-note-cell";
 import { Pagination } from "@/components/ui/pagination";
@@ -45,6 +47,7 @@ function OrderRows({ rows }: { rows: OrderBoardRow[] }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <BulkHeaderCell ids={rows.map((row) => row.orderId)} />
             <th scope="col" className="px-4 py-2 font-medium">Pedido</th>
             <th scope="col" className="px-3 py-2 font-medium">Dirección</th>
             <th scope="col" className="px-3 py-2 font-medium">Zona</th>
@@ -62,6 +65,7 @@ function OrderRows({ rows }: { rows: OrderBoardRow[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.orderId} className="border-b border-border align-top last:border-0 hover:bg-muted">
+              <BulkCell id={row.orderId} label={formatOrderNumber(row.orderNumber)} />
               <td className="px-4 py-2.5">
                 <Link href={`/pedidos/${row.orderId}`} className="tabular font-medium text-primary hover:underline">
                   {formatOrderNumber(row.orderNumber)}
@@ -129,6 +133,10 @@ export default async function OrdersPage({
     const qs = next.toString();
     return qs ? `/pedidos?${qs}` : "/pedidos";
   };
+
+  const bulkActions = user.role === "ADMIN" ? await orderBulkActions() : [];
+  // La vista por pulpa suma cantidades: no hay pedidos que marcar.
+  const selectableIds = query.view === "pulpa" ? [] : rows.map((row) => row.orderId);
 
   return (
     <div className="space-y-5">
@@ -228,6 +236,7 @@ export default async function OrdersPage({
           </Button>
         </form>
 
+        <BulkTable entity="pedidos" ids={selectableIds} actions={bulkActions}>
         {rows.length === 0 ? (
           <EmptyState
             title="No hay pedidos que coincidan"
@@ -290,6 +299,8 @@ export default async function OrdersPage({
             ))}
           </div>
         )}
+
+        </BulkTable>
 
         {truncated && (
           <p className="px-5 pb-4 text-xs text-warning">

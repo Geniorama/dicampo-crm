@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { requireUserPage, SALES_ROLES } from "@/server/guards";
 import { listQuotes } from "@/server/services/quotes";
 import { quoteListQuerySchema } from "@/server/validators/quotes";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { quoteBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { Card } from "@/components/ui/card";
@@ -91,10 +93,12 @@ export default async function QuotesPage({
             description="Ajusta los filtros o crea una cotización nueva."
           />
         ) : (
+          <BulkTable entity="cotizaciones" ids={items.map((quote) => quote.id)} actions={user.role === "ADMIN" ? quoteBulkActions : []}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <BulkHeaderCell />
                   <th scope="col" className="px-4 py-2 font-medium">Cotización</th>
                   <th scope="col" className="px-4 py-2 font-medium">Cliente</th>
                   <th scope="col" className="px-4 py-2 font-medium">Fecha</th>
@@ -110,6 +114,7 @@ export default async function QuotesPage({
                     key={quote.id}
                     className="border-b border-border last:border-0 hover:bg-muted"
                   >
+                    <BulkCell id={quote.id} label={quote.code} />
                     <td className="px-4 py-2.5">
                       <Link
                         href={`/cotizaciones/${quote.id}`}
@@ -147,6 +152,7 @@ export default async function QuotesPage({
               </tbody>
             </table>
           </div>
+          </BulkTable>
         )}
 
         <Pagination pathname="/cotizaciones" params={params} page={page} totalPages={totalPages} total={total} />

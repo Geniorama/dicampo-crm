@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { requireAdminPage, isAdmin } from "@/server/guards";
 import { listProducts } from "@/server/services/catalog";
 import { productListQuerySchema } from "@/server/validators/catalog";
+import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { productBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { ImportLink } from "@/components/import/import-link";
 import { Card } from "@/components/ui/card";
@@ -34,6 +36,8 @@ export default async function CatalogPage({
   const query = productListQuerySchema.parse(flattenSearchParams(params));
 
   const { products, priceList } = await listProducts(query);
+
+  const bulkActions = await productBulkActions();
 
   return (
     <div className="space-y-5">
@@ -124,10 +128,12 @@ export default async function CatalogPage({
             description="Ejecuta el seed para cargar el catálogo de sabores, o ajusta los filtros."
           />
         ) : (
+          <BulkTable entity="productos" ids={products.map((product) => product.id)} actions={bulkActions}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <BulkHeaderCell />
                   <th scope="col" className="px-4 py-2 font-medium">Producto</th>
                   <th scope="col" className="px-4 py-2 font-medium">Categoría</th>
                   <th scope="col" className="px-4 py-2 font-medium">Presentaciones</th>
@@ -140,6 +146,7 @@ export default async function CatalogPage({
                     key={product.id}
                     className="border-b border-border last:border-0 align-top hover:bg-muted"
                   >
+                    <BulkCell id={product.id} label={product.name} />
                     <td className="px-4 py-3">
                       <p className="font-medium">
                         <Link
@@ -210,6 +217,7 @@ export default async function CatalogPage({
               </tbody>
             </table>
           </div>
+          </BulkTable>
         )}
       </Card>
     </div>
