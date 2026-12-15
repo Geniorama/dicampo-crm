@@ -75,6 +75,7 @@ export const IMPORT_ENTITY_KEYS = [
   "compras",
   "oportunidades",
   "pedidos",
+  "ventas",
 ] as const;
 
 export type ImportEntityKey = (typeof IMPORT_ENTITY_KEYS)[number];
@@ -1017,6 +1018,119 @@ const pedidos: ImportEntity = {
   ],
 };
 
+const ventas: ImportEntity = {
+  key: "ventas",
+  label: "Ventas nuevas",
+  description:
+    "Ventas por despachar, una fila por producto. Cada venta pasa por las mismas reglas de Nueva venta: lista de precios del cliente, política de descuento, bloqueo por mora y reserva de inventario por FEFO. Quedan En preparación y Pendientes por facturar.",
+  moduleHref: "/cotizaciones",
+  moduleLabel: "Ventas",
+  identity:
+    "Número de venta: las filas con el mismo número forman una venta y ese número queda como el de la cotización. Un número ya cargado se omite.",
+  modes: ["crear"],
+  notes: [
+    "El precio lo pone la lista del cliente, como en Nueva venta. Si el archivo trae otro precio, el informe lo avisa, pero manda la lista.",
+    "Descuento en porcentaje para toda la venta. Cliente nuevo: 15 % fijo en su primer pedido, lo diga o no el archivo. Cliente actual: 0 a 8 %, o el de su negociación especial.",
+    "Reserva inventario por FEFO: si no alcanza el stock de un producto, esa venta se rechaza y las demás siguen.",
+    "Sin fecha de entrega, el siguiente día hábil.",
+    "Entregado = Sí se rechaza: las ventas ya entregadas van por Ventas históricas.",
+    "Se envía por lotes de pocas ventas. Si se corta a mitad, vuelve a subir el mismo archivo: lo ya cargado se omite.",
+  ],
+  batch: { groupBy: "externalRef", maxGroups: 25, maxRows: MAX_ROWS_PER_REQUEST },
+  fields: [
+    {
+      key: "externalRef",
+      label: "Número de venta",
+      required: true,
+      group: "Venta",
+      aliases: [
+        "pedido",
+        "numero",
+        "numero de pedido",
+        "numero de venta",
+        "no pedido",
+        "cotizacion",
+        "numero de cotizacion",
+        "codigo",
+        "consecutivo",
+        "orden",
+      ],
+      hint: "Las filas con el mismo número son renglones de una misma venta. Queda como número de la cotización (p. ej. COT-20261215-001).",
+      example: "COT-20261215-001",
+    },
+    {
+      key: "requestedDeliveryDate",
+      label: "Fecha de entrega",
+      group: "Venta",
+      aliases: ["entrega", "fecha entrega", "fecha de entrega", "entrega pedida"],
+      hint: "Desde hoy. Sin ella, el siguiente día hábil.",
+      example: "16/12/2026",
+    },
+    ...CLIENT_REFERENCE_FIELDS.map((field) => ({ ...field, group: "Venta" })),
+    {
+      key: "address",
+      label: "Sede",
+      group: "Venta",
+      aliases: ["sede", "sucursal", "punto", "punto de entrega"],
+      hint: "Nombre de la sede del cliente. Sin ella, la principal.",
+      example: "Principal",
+    },
+    {
+      key: "seller",
+      label: "Vendedor",
+      group: "Venta",
+      aliases: ["asesor", "comercial", "ejecutivo", "vendedor"],
+      hint: "Correo o nombre de un usuario activo. Sin él, el responsable del cliente.",
+      example: "vendedor@dicampo.co",
+    },
+    {
+      key: "delivered",
+      label: "Entregado",
+      group: "Venta",
+      aliases: ["entregado", "entregada", "despachado", "estado entrega"],
+      hint: "Debe ser No o ir vacío.",
+      example: "No",
+    },
+    {
+      key: "notes",
+      label: "Notas",
+      group: "Venta",
+      aliases: ["observaciones", "comentarios"],
+    },
+    {
+      key: "discountPercent",
+      label: "Descuento (%)",
+      group: "Venta",
+      aliases: [
+        "descuento",
+        "dcto",
+        "descuento %",
+        "porcentaje de descuento",
+        "descuento del renglon",
+      ],
+      hint: "Porcentaje para toda la venta (igual en todos sus renglones). Sin dato, el que propone el CRM.",
+      example: "5",
+    },
+    ...VARIANT_REFERENCE_FIELDS.map((field) => ({ ...field, group: "Producto" })),
+    {
+      key: "quantity",
+      label: "Cantidad",
+      required: true,
+      group: "Producto",
+      aliases: ["cant", "unidades", "kilos", "kg"],
+      example: "10",
+    },
+    {
+      key: "unitPrice",
+      label: "Precio unitario (referencia)",
+      group: "Producto",
+      aliases: ["precio", "precio unitario", "valor unitario", "precio unidad", "vr unitario"],
+      hint: "Solo se compara: el precio lo pone la lista del cliente.",
+      example: "16.450",
+    },
+  ],
+};
+
 export const IMPORT_ENTITIES: Record<ImportEntityKey, ImportEntity> = {
   clientes,
   contactos,
@@ -1027,6 +1141,7 @@ export const IMPORT_ENTITIES: Record<ImportEntityKey, ImportEntity> = {
   compras,
   oportunidades,
   pedidos,
+  ventas,
 };
 
 /** Agrupa los campos para pintarlos por bloques en la pantalla de cotejo. */

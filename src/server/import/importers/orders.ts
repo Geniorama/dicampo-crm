@@ -8,7 +8,7 @@ import {
 import { parseBoolean, parseDecimal } from "@/lib/import/values";
 import { TZDate } from "@date-fns/tz";
 import { prisma } from "../../db";
-import { BusinessRuleError, NotFoundError, ValidationError } from "../../errors";
+import { BusinessRuleError, ValidationError } from "../../errors";
 import {
   importHistoricalOrder,
   prepareHistoricalOrder,
@@ -19,6 +19,7 @@ import {
   loadUserIndex,
   loadVariantIndex,
   requireClient,
+  resolveClientAddress,
   resolveUser,
   resolveVariant,
   type ClientIndex,
@@ -88,7 +89,7 @@ function paidAmount(raw: string | undefined): number | "TOTAL" | undefined {
 }
 
 /** Primer valor no vacío del campo entre las filas del pedido. */
-function firstText(rows: NumberedRecord[], key: string): string | undefined {
+export function firstText(rows: NumberedRecord[], key: string): string | undefined {
   for (const { record } of rows) {
     const value = text(record, key);
     if (value !== undefined) return value;
@@ -97,7 +98,7 @@ function firstText(rows: NumberedRecord[], key: string): string | undefined {
 }
 
 /** Un dato de cabecera que cambia entre renglones es un error del archivo. */
-function assertSame(rows: NumberedRecord[], key: string, label: string): void {
+export function assertSame(rows: NumberedRecord[], key: string, label: string): void {
   const values = new Set(
     rows.map(({ record }) => comparisonKey(text(record, key))).filter(Boolean),
   );
@@ -173,24 +174,7 @@ export const ordersImporter: GroupImporter<Ctx> = {
     const seller = resolveUser(ctx.users, sellerRaw);
 
     // Sede por nombre dentro del cliente; sin ella, la principal.
-    let addressId: string | undefined;
-    const addressRaw = firstText(rows, "address");
-    if (addressRaw) {
-      const addresses = await prisma.clientAddress.findMany({
-        where: { clientId: client.id },
-        select: { id: true, label: true, address: true },
-      });
-      const match = addresses.filter(
-        (address) =>
-          comparisonKey(address.label) === comparisonKey(addressRaw) ||
-          comparisonKey(address.address) === comparisonKey(addressRaw),
-      );
-      if (match.length === 0) throw new NotFoundError(`La sede "${addressRaw}" de ${client.businessName}`);
-      if (match.length > 1) {
-        throw new BusinessRuleError(`Hay varias sedes "${addressRaw}" en ${client.businessName}.`);
-      }
-      addressId = match[0].id;
-    }
+    const addressId = await resolveClientAddress(client, firstText(rows, "address"));
 
     const items = rows.map(({ line, record }) => {
       try {

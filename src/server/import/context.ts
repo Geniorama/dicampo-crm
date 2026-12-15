@@ -329,3 +329,31 @@ export function requireClient(
 
   return client;
 }
+
+// ── Sedes ────────────────────────────────────────────────────
+
+/**
+ * Sede del cliente por nombre o dirección; sin dato, `undefined` (la
+ * principal la elige el servicio). Dos sedes con el mismo nombre se rechazan.
+ */
+export async function resolveClientAddress(
+  client: { id: string; businessName: string },
+  raw: string | undefined,
+  { activeOnly = false }: { activeOnly?: boolean } = {},
+): Promise<string | undefined> {
+  if (!raw) return undefined;
+
+  const addresses = await prisma.clientAddress.findMany({
+    where: { clientId: client.id, ...(activeOnly ? { active: true } : {}) },
+    select: { id: true, label: true, address: true },
+  });
+  const key = comparisonKey(raw);
+  const match = addresses.filter(
+    (address) => comparisonKey(address.label) === key || comparisonKey(address.address) === key,
+  );
+  if (match.length === 0) throw new NotFoundError(`La sede "${raw}" de ${client.businessName}`);
+  if (match.length > 1) {
+    throw new ConflictError(`Hay varias sedes "${raw}" en ${client.businessName}.`);
+  }
+  return match[0].id;
+}

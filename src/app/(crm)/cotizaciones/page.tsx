@@ -7,6 +7,7 @@ import { quoteListQuerySchema } from "@/server/validators/quotes";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
 import { quoteBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { ImportLink } from "@/components/import/import-link";
 import { Pagination } from "@/components/ui/pagination";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -44,10 +45,14 @@ export default async function QuotesPage({
         title="Ventas"
         description={`${total} ${total === 1 ? "venta" : "ventas"}`}
         actions={
-          <Link href="/cotizaciones/nuevo" className={buttonVariants()}>
-            <Plus aria-hidden="true" />
-            Nueva venta
-          </Link>
+          <>
+            <ImportLink entity="ventas" user={user} label="Importar ventas nuevas" />
+            <ImportLink entity="pedidos" user={user} label="Importar históricas" />
+            <Link href="/cotizaciones/nuevo" className={buttonVariants()}>
+              <Plus aria-hidden="true" />
+              Nueva venta
+            </Link>
+          </>
         }
       />
 
