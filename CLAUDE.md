@@ -43,6 +43,19 @@ npx tsx scripts/cargar-catalogo.ts               # productos, fruta base, rendim
 npx tsx scripts/importar-cotizaciones.ts Base.xlsx   # histórico del Excel comercial (--aplicar, --crear-clientes)
 ```
 
+## Ambientes
+
+- **Producción**: rama `main` → https://crm.dicampo.co. Cada merge a `main`
+  despliega solo y el build corre `prisma migrate deploy`.
+- **Staging**: rama `develop` → https://develop--dicampo-crm.netlify.app, con
+  su propia base de Supabase (otra cuenta). El build de `develop` migra y
+  siembra (`[context.develop]` en `netlify.toml`). Los contextos *branch-deploy*
+  y *deploy-preview* de Netlify tienen credenciales propias (base, Storage,
+  `AUTH_SECRET`, admin `admin.test@`), y `N8N_ENVIO_WEBHOOK_URL` va vacío para
+  que staging nunca le escriba a un cliente real. Al agregar una variable que
+  toque datos o servicios externos, dale valor propio en esos dos contextos.
+- Flujo: rama → PR a `develop` → probar en staging → PR de `develop` a `main`.
+
 ## Arquitectura
 
 **Regla central: la lógica de negocio vive en `src/server/services/`.**
