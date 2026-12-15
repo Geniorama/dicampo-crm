@@ -43,6 +43,23 @@ npx tsx scripts/cargar-catalogo.ts               # productos, fruta base, rendim
 npx tsx scripts/importar-cotizaciones.ts Base.xlsx   # histórico del Excel comercial (--aplicar, --crear-clientes)
 ```
 
+## Ambientes
+
+- **Producción**: rama `main` → https://crm.dicampo.co. Cada merge a `main`
+  despliega solo y el build corre `prisma migrate deploy`.
+- **Staging**: rama `develop` → https://develop--dicampo-crm.netlify.app, con
+  su propia base de Supabase (otra cuenta). El build de `develop` migra y corre
+  `scripts/preparar-staging.ts` (`[context.develop]` en `netlify.toml`): staging
+  arranca **en blanco**, solo con el admin `admin.test@` y el agente IA. Para
+  vaciarlo de nuevo: `STAGING_VACIAR=si` en el contexto *Branch deploys*,
+  desplegar `develop` una vez y quitar la variable. El script se niega a
+  correr fuera de `develop` o contra la base de producción. Los contextos *branch-deploy*
+  y *deploy-preview* de Netlify tienen credenciales propias (base, Storage,
+  `AUTH_SECRET`, admin `admin.test@`), y `N8N_ENVIO_WEBHOOK_URL` va vacío para
+  que staging nunca le escriba a un cliente real. Al agregar una variable que
+  toque datos o servicios externos, dale valor propio en esos dos contextos.
+- Flujo: rama → PR a `develop` → probar en staging → PR de `develop` a `main`.
+
 ## Arquitectura
 
 **Regla central: la lógica de negocio vive en `src/server/services/`.**
@@ -413,9 +430,9 @@ src/
 
 ## Carga masiva
 
-Nueve entidades se pueden subir por archivo desde `/importar` (y desde el botón
+Diez entidades se pueden subir por archivo desde `/importar` (y desde el botón
 "Importar" de cada módulo): clientes, contactos, sedes, productos, precios,
-lotes, compras de fruta, oportunidades y **pedidos históricos**.
+lotes, compras de fruta, oportunidades, **pedidos históricos** y **ventas nuevas**.
 
 - **Ventas históricas** (entidad `pedidos`, `importers/orders.ts`, solo ADMIN): ventas que ya
   ocurrieron. Cada pedido crea también su venta (`Quote`, código = número del
@@ -429,6 +446,7 @@ lotes, compras de fruta, oportunidades y **pedidos históricos**.
   abono los deja en cartera (el pago pasa por `recordPayment`). Un número ya
   cargado se omite. Las fechas se guardan al mediodía de Bogotá. Pedidos por
   despachar no se importan: van por el formulario, con FEFO.
+- **Ventas nuevas** (entidad `ventas`, `importers/new-sales.ts`, solo ADMIN, botón en Ventas): ventas por despachar. Cada venta es una Nueva venta: pasa por `createQuote` (lista de precios del cliente, política de descuento, mora, FEFO) y queda CONFIRMADO / Pendiente por facturar. El número del archivo queda como `Quote.code` (`CreateQuoteOptions.code`); uno ya cargado se omite. Descuento en % por venta: al cliente nuevo se le fija el 15 % aunque el archivo diga otra cosa (se avisa); a uno actual, lo que permita su política. El precio del archivo solo se compara: manda la lista. La simulación usa `prepareQuote` (mismas validaciones, sin escribir) y lleva la cuenta del stock disponible entre ventas del mismo lote. Entregado = Sí se rechaza (va por Ventas históricas). Sin fecha de entrega, el siguiente día hábil.
 - **Por lotes**: **toda** carga sale del navegador en lotes de menos de 100
   filas (`MAX_ROWS_PER_REQUEST` = 90, `DEFAULT_BATCH`), porque el servidor
   admite 100 registros por carga. Una entidad con `batch` en `lib/import/entities.ts` además agrupa y se envía

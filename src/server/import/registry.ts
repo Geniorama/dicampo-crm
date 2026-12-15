@@ -10,6 +10,7 @@ import { addressesImporter } from "./importers/addresses";
 import { clientsImporter } from "./importers/clients";
 import { contactsImporter } from "./importers/contacts";
 import { lotsImporter } from "./importers/lots";
+import { newSalesImporter } from "./importers/new-sales";
 import { opportunitiesImporter } from "./importers/opportunities";
 import { ordersImporter } from "./importers/orders";
 import { pricesImporter } from "./importers/prices";
@@ -112,6 +113,8 @@ export const IMPORT_REGISTRY: Record<ImportEntityKey, ImportRegistryEntry> = {
   // Un pedido histórico entra entregado y cobrado, con vendedor a elección:
   // reescribe ventas y metas de cualquiera, así que es de administración.
   pedidos: groupedEntry(IMPORT_ENTITIES.pedidos, "admin", ordersImporter),
+  // Igual que Nueva venta, pero por archivo y con vendedor a elección: ADMIN.
+  ventas: groupedEntry(IMPORT_ENTITIES.ventas, "admin", newSalesImporter),
 };
 
 export function importAccess(key: ImportEntityKey): ImportAccess {

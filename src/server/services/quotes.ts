@@ -457,11 +457,55 @@ async function createQuoteClient(sellerId: string, input: NewClientInput) {
 }
 
 /**
+ * Todo lo que decide una venta a un cliente actual, sin escribir nada:
+ * cliente y permisos, bloqueo por mora, sede, política de descuento, asesor y
+ * precios de la lista del cliente. Lo usan `createQuote` y la simulación de
+ * la carga masiva de ventas nuevas, para que ambas digan lo mismo.
+ */
+export async function prepareQuote(
+  user: SessionUser,
+  input: Pick<QuoteCreateInput, "addressId" | "sellerId" | "discountPercent" | "items"> & {
+    clientId: string;
+  },
+) {
+  const client = await loadClientForQuote(user, input.clientId);
+  if (client.status === "SUSPENDIDO") {
+    throw new BusinessRuleError("El cliente está suspendido: no se le pueden tomar pedidos.");
+  }
+  // Mora crítica: no se cotiza hasta que pague (un ADMIN puede autorizarlo).
+  await assertClientNotBlocked(user, client.id);
+
+  const addressId = input.addressId ?? client.addresses[0]?.id;
+  if (addressId && !client.addresses.some((a) => a.id === addressId)) {
+    throw new BusinessRuleError("La sede no pertenece a este cliente.");
+  }
+
+  const policy = await resolveDiscountPolicy(client, addressId);
+  const discount = settleDiscount(policy, input.discountPercent);
+
+  const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId);
+  const built = await buildQuoteItems(client.priceListId, input.items, discount.pct);
+
+  return { client, addressId, policy, discount, sellerId, ...built };
+}
+
+export type CreateQuoteOptions = {
+  /** Número ya entregado al cliente (carga masiva). Sin él, el consecutivo del día. */
+  code?: string;
+  /** Entrega pedida (fecha de calendario). Sin ella, el siguiente día hábil. */
+  requestedDeliveryDate?: Date;
+};
+
+/**
  * Guarda la cotización y crea el pedido en el mismo acto: el pedido queda
  * CONFIRMADO y reserva el inventario por FEFO. La cotización nace "Pendiente
  * por facturar"; anularla cancela el pedido y devuelve el inventario.
  */
-export async function createQuote(user: SessionUser, input: QuoteCreateInput) {
+export async function createQuote(
+  user: SessionUser,
+  input: QuoteCreateInput,
+  options: CreateQuoteOptions = {},
+) {
   let clientId = input.clientId;
   let addressId = input.addressId;
   let createdClientId: string | null = null;
@@ -478,25 +522,11 @@ export async function createQuote(user: SessionUser, input: QuoteCreateInput) {
   }
 
   try {
-    const client = await loadClientForQuote(user, clientId!);
-    // Mora crítica: no se cotiza hasta que pague (un ADMIN puede autorizarlo).
-    await assertClientNotBlocked(user, client.id);
-
-    addressId = addressId ?? client.addresses[0]?.id;
-    if (addressId && !client.addresses.some((a) => a.id === addressId)) {
-      throw new BusinessRuleError("La sede no pertenece a este cliente.");
-    }
-
-    const policy = await resolveDiscountPolicy(client, addressId);
+    const prepared = await prepareQuote(user, { ...input, clientId: clientId!, addressId });
+    const { client, policy, discount, sellerId, totals, data, priceListId, priceListName } =
+      prepared;
+    addressId = prepared.addressId;
     isNewClient = isNewClient || policy.kind === "NUEVO";
-    const discount = settleDiscount(policy, input.discountPercent);
-
-    const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId);
-    const { totals, data, priceListId, priceListName } = await buildQuoteItems(
-      client.priceListId,
-      input.items,
-      discount.pct,
-    );
 
     // El pedido: mismos precios y descuentos que la cotización, y reserva de
     // inventario. Si no alcanza el stock, falla antes de guardar la cotización.
@@ -506,8 +536,10 @@ export async function createQuote(user: SessionUser, input: QuoteCreateInput) {
       channel: "WHATSAPP",
       sellerId,
       notes: input.notes,
-      // Pedido de hoy, se entrega el siguiente día hábil.
-      requestedDeliveryDate: new Date(`${nextDeliveryDay(todayInBogota())}T00:00:00.000Z`),
+      // Pedido de hoy, se entrega el siguiente día hábil (o el día pedido).
+      requestedDeliveryDate:
+        options.requestedDeliveryDate ??
+        new Date(`${nextDeliveryDay(todayInBogota())}T00:00:00.000Z`),
       items: data.map((item) => ({
         variantId: item.variantId,
         quantity: Number(item.quantity),
@@ -527,7 +559,7 @@ export async function createQuote(user: SessionUser, input: QuoteCreateInput) {
 
     try {
       const quote = await prisma.$transaction(async (tx) => {
-        const code = await nextQuoteCode(tx, quoteDate);
+        const code = options.code ?? (await nextQuoteCode(tx, quoteDate));
 
         return tx.quote.create({
           data: {
