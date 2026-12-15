@@ -45,6 +45,25 @@ export const DEFAULT_BATCH: ImportBatchConfig = {
   maxRows: MAX_ROWS_PER_REQUEST,
 };
 
+/**
+ * Tope para la carga **real**. Simular es rápido (solo lee), pero escribir un
+ * cliente con sede y contacto pasa por varios servicios y tarda cerca de un
+ * segundo por fila: 90 filas rebasaban los 30 s de una función de Netlify
+ * (504) y el lote quedaba a medias. Al escribir, cada petición lleva pocas
+ * unidades.
+ */
+export const MAX_UNITS_PER_WRITE = 10;
+export const MAX_ROWS_PER_WRITE = 40;
+
+/** Reparto para la ejecución real: el mismo, con topes más bajos. */
+export function writeBatchConfig(config: ImportBatchConfig): ImportBatchConfig {
+  return {
+    ...config,
+    maxGroups: Math.min(config.maxGroups, MAX_UNITS_PER_WRITE),
+    maxRows: Math.min(config.maxRows, MAX_ROWS_PER_WRITE),
+  };
+}
+
 /** Llave de agrupación tolerante a mayúsculas, tildes y espacios. */
 export function groupKeyOf(value: string | undefined): string {
   return normalizeKey(value ?? "");
