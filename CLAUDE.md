@@ -48,8 +48,12 @@ npx tsx scripts/importar-cotizaciones.ts Base.xlsx   # histórico del Excel come
 - **Producción**: rama `main` → https://crm.dicampo.co. Cada merge a `main`
   despliega solo y el build corre `prisma migrate deploy`.
 - **Staging**: rama `develop` → https://develop--dicampo-crm.netlify.app, con
-  su propia base de Supabase (otra cuenta). El build de `develop` migra y
-  siembra (`[context.develop]` en `netlify.toml`). Los contextos *branch-deploy*
+  su propia base de Supabase (otra cuenta). El build de `develop` migra y corre
+  `scripts/preparar-staging.ts` (`[context.develop]` en `netlify.toml`): staging
+  arranca **en blanco**, solo con el admin `admin.test@` y el agente IA. Para
+  vaciarlo de nuevo: `STAGING_VACIAR=si` en el contexto *Branch deploys*,
+  desplegar `develop` una vez y quitar la variable. El script se niega a
+  correr fuera de `develop` o contra la base de producción. Los contextos *branch-deploy*
   y *deploy-preview* de Netlify tienen credenciales propias (base, Storage,
   `AUTH_SECRET`, admin `admin.test@`), y `N8N_ENVIO_WEBHOOK_URL` va vacío para
   que staging nunca le escriba a un cliente real. Al agregar una variable que

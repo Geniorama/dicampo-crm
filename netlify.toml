@@ -9,12 +9,13 @@
   publish = ".next"
 
 # Staging: la rama `develop` (branch deploy) usa su propia base, configurada
-# en Netlify con el contexto "Branch deploys". Además de migrar, siembra los
-# datos maestros (la semilla es idempotente) para que staging arranque usable.
+# en Netlify con el contexto "Branch deploys". Además de migrar, corre
+# scripts/preparar-staging.ts: deja solo el admin de pruebas y el agente IA
+# (sin catálogo ni datos maestros) y, con STAGING_VACIAR=si, vacía la base.
 # Las vistas previas de PR también deben apuntar a la base de staging, nunca a
 # producción: este comando corre `migrate deploy` contra DIRECT_URL.
 [context.develop]
-  command = "npx prisma generate && npx prisma migrate deploy && npx tsx prisma/seed.ts && next build"
+  command = "npx prisma generate && npx prisma migrate deploy && npx tsx scripts/preparar-staging.ts && next build"
 
 [build.environment]
   # Prisma 7 requiere Node 20.19+; se fija 22 por ser la versión recomendada.
