@@ -12,7 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { DEFAULT_BATCH, mergeReports, planBatches } from "@/lib/import/batches";
+import { DEFAULT_BATCH, mergeReports, planBatches, writeBatchConfig } from "@/lib/import/batches";
 import { DELIMITER_LABEL } from "@/lib/import/csv";
 import type { ImportEntity } from "@/lib/import/entities";
 import { missingRequired } from "@/lib/import/mapping";
@@ -97,7 +97,12 @@ export function ImportWizard({ entity }: { entity: ImportEntity }) {
       // Las cargas pesadas van por lotes, uno tras otro: el archivo entero en
       // una sola petición pasaría del tiempo que da el servidor.
       // Toda carga viaja en lotes de menos de 100 filas: es el tope del servidor.
-      const batches = planBatches(analysis.rows, mapping, entity.batch ?? DEFAULT_BATCH);
+      const config = entity.batch ?? DEFAULT_BATCH;
+      const batches = planBatches(
+        analysis.rows,
+        mapping,
+        dryRun ? config : writeBatchConfig(config),
+      );
 
       const reports: ImportReport[] = [];
       setProgress(batches.length > 1 ? { done: 0, total: batches.length } : null);

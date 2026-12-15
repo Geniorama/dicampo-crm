@@ -34,7 +34,10 @@ async function unwrap<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const error = payload?.error;
     throw new ApiClientError(
-      error?.message ?? "No se pudo completar la operación.",
+      error?.message ??
+        (response.status === 504 || response.status === 502
+          ? "El servidor tardó demasiado en responder."
+          : "No se pudo completar la operación."),
       response.status,
       error?.code ?? "UNKNOWN",
       error?.details,

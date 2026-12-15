@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BATCH, mergeReports, planBatches } from "./batches";
+import { DEFAULT_BATCH, mergeReports, planBatches, writeBatchConfig } from "./batches";
 
 const mapping = { externalRef: "col:0", sku: "col:1" };
 const config = { groupBy: "externalRef", maxGroups: 2, maxRows: 100 };
@@ -68,5 +68,14 @@ describe("DEFAULT_BATCH", () => {
     const batches = planBatches(rows, {}, DEFAULT_BATCH);
     expect(batches.every((batch) => batch.rows.length < 100)).toBe(true);
     expect(batches.flatMap((batch) => batch.lines)).toEqual(rows.map((_, index) => index + 1));
+  });
+});
+
+describe("writeBatchConfig", () => {
+  it("la carga real va en lotes pequeños para no rebasar el tiempo de la función", () => {
+    const rows = Array.from({ length: 346 }, (_, index) => [`C-${index}`, "x"]);
+    const batches = planBatches(rows, {}, writeBatchConfig(DEFAULT_BATCH));
+    expect(batches.every((batch) => batch.rows.length <= 10)).toBe(true);
+    expect(batches.flatMap((batch) => batch.lines)).toHaveLength(346);
   });
 });
