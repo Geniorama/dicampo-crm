@@ -10,8 +10,7 @@ import { DispatchNoteCell } from "@/components/orders/dispatch-note-cell";
 import { Pagination } from "@/components/ui/pagination";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select } from "@/components/ui/field";
 import { formatCalendarDate, formatOrderNumber } from "@/lib/format";
@@ -76,7 +75,7 @@ function OrderRows({ rows }: { rows: OrderBoardRow[] }) {
                       {row.quoteCode}
                     </Link>
                   ) : (
-                    "Sin cotización"
+                    "Sin venta"
                   )}
                 </p>
               </td>
@@ -142,15 +141,7 @@ export default async function OrdersPage({
     <div className="space-y-5">
       <PageHeader
         title="Pedidos"
-        description={`${total} ${total === 1 ? "pedido" : "pedidos"} · nacen de las cotizaciones; un administrador también puede crear uno directo`}
-        actions={
-          user.role === "ADMIN" ? (
-            <Link href="/pedidos/nuevo" className={buttonVariants()}>
-              <Plus aria-hidden="true" />
-              Nuevo pedido
-            </Link>
-          ) : undefined
-        }
+        description={`${total} ${total === 1 ? "pedido" : "pedidos"} · nacen de las ventas`}
       />
 
       <Card>
@@ -240,7 +231,7 @@ export default async function OrdersPage({
         {rows.length === 0 ? (
           <EmptyState
             title="No hay pedidos que coincidan"
-            description="Los pedidos aparecen cuando un asesor guarda una cotización."
+            description="Los pedidos aparecen cuando un asesor registra una venta."
           />
         ) : query.view === "lista" ? (
           <>

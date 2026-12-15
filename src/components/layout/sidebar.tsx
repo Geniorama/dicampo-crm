@@ -64,7 +64,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/cotizaciones",
-    label: "Cotizaciones",
+    label: "Ventas",
     icon: FileText,
     roles: ["VENDEDOR"],
   },

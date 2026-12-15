@@ -203,7 +203,7 @@ export async function routeBulkActions(): Promise<BulkActionDef[]> {
       action: "borrar",
       label: "Borrar",
       destructive: true,
-      warning: "Las rutas sin pedidos se eliminan; las demás y las recurrentes quedan canceladas.",
+      warning: "Las rutas sin pedidos ni intentos de entrega se eliminan (también las recurrentes ya vencidas o pausadas); las demás quedan canceladas.",
     },
   ];
 }

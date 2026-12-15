@@ -145,11 +145,11 @@ export default async function DashboardPage({
 
         <Card>
           <CardHeader>
-            <CardTitle>Cotizaciones de los últimos 6 meses</CardTitle>
+            <CardTitle>Ventas de los últimos 6 meses</CardTitle>
             <span className="text-xs text-muted-foreground">Clientes nuevos y actuales</span>
           </CardHeader>
           <GroupedBars
-            title="Cotizaciones por mes a clientes nuevos y a clientes actuales"
+            title="Ventas por mes a clientes nuevos y a clientes actuales"
             series={[
               { key: "newClients", label: "Clientes nuevos", color: "var(--brand-orange)" },
               { key: "currentClients", label: "Clientes actuales", color: "var(--info)" },

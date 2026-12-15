@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { OrderStatusActions } from "@/components/orders/order-status-actions";
+import { OrderExchangeForm } from "@/components/orders/order-exchange-form";
 import { OrderSellerSelect } from "@/components/orders/order-seller-select";
 import { DispatchNotesEditor } from "@/components/routes/dispatch-notes-editor";
 import {
@@ -301,6 +302,9 @@ export default async function OrderDetailPage({
                           : "Sin lote"}{" "}
                         · {formatDateTime(movement.createdAt)}
                       </p>
+                      {movement.reason && (
+                        <p className="text-xs text-muted-foreground">{movement.reason}</p>
+                      )}
                     </div>
                     <span
                       className={`tabular font-medium ${
@@ -329,6 +333,18 @@ export default async function OrderDetailPage({
             </CardHeader>
             <CardContent className="space-y-4">
               <OrderStatusActions orderId={order.id} status={order.status} />
+
+              {order.status === "ENTREGADO" &&
+                (user.role === "ADMIN" || user.role === "BODEGA") && (
+                  <OrderExchangeForm
+                    orderId={order.id}
+                    lines={order.items.map((item) => ({
+                      variantId: item.variantId,
+                      label: `${item.productNameSnapshot} ${PRESENTATION_SHORT[item.presentationSnapshot]}`,
+                      quantity: Number(item.quantity),
+                    }))}
+                  />
+                )}
 
               {order.cancelReason && (
                 <p className="rounded-md bg-destructive-subtle px-3 py-2 text-xs text-destructive">

@@ -68,6 +68,8 @@ export const quoteStatusChangeSchema = z.object({
   status: z.enum(QuoteStatus),
   /** Obligatorio al anular: queda en la cotización y en el pedido. */
   reason: optionalText(500),
+  /** Al anular una venta ya entregada: cómo vuelve la pulpa. */
+  returnCondition: z.enum(["VENDIBLE", "DANADA"]).optional(),
 });
 
 export type QuoteStatusChangeInput = z.infer<typeof quoteStatusChangeSchema>;

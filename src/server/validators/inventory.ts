@@ -96,3 +96,30 @@ export const returnSchema = z
   });
 
 export type ReturnInput = z.output<typeof returnSchema>;
+
+/**
+ * Devolución de un pedido entregado que **no toca la factura ni la cartera**:
+ * un cambio de producto o mercancía que se reprograma. Cada línea dice cuánto
+ * vuelve (y en qué estado) y cuánto sale de reposición por FEFO.
+ */
+export const ORDER_EXCHANGE_KINDS = ["CAMBIO", "REPROGRAMACION", "OTRO"] as const;
+
+export const orderExchangeSchema = z.object({
+  kind: z.enum(ORDER_EXCHANGE_KINDS),
+  reason: optionalText(500),
+  lines: z
+    .array(
+      z.object({
+        variantId: z.string().cuid(),
+        returned: z.coerce.number().min(0).max(10_000).default(0),
+        condition: z.enum(RETURN_CONDITIONS).default("VENDIBLE"),
+        replaced: z.coerce.number().min(0).max(10_000).default(0),
+      }),
+    )
+    .min(1)
+    .refine((lines) => lines.some((line) => line.returned > 0 || line.replaced > 0), {
+      message: "Indica al menos una cantidad devuelta o repuesta.",
+    }),
+});
+
+export type OrderExchangeInput = z.output<typeof orderExchangeSchema>;

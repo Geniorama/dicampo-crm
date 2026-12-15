@@ -436,7 +436,7 @@ export function QuoteForm({
       setFormError(
         error instanceof ApiClientError
           ? error.message
-          : "No se pudo crear la cotización. Intenta de nuevo.",
+          : "No se pudo registrar la venta. Intenta de nuevo.",
       );
       setIsSubmitting(false);
     }
@@ -446,7 +446,7 @@ export function QuoteForm({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>¿Para quién es la cotización?</CardTitle>
+          <CardTitle>¿Para quién es la venta?</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <button
@@ -573,7 +573,7 @@ export function QuoteForm({
                   <div className="space-y-2 sm:col-span-3">
                     {selectedClient.status === "PROSPECTO" && (
                       <p className="rounded-md bg-info-subtle px-3 py-2 text-xs text-info">
-                        Es un prospecto de una visita: con esta cotización pasa al módulo de Clientes.
+                        Es un prospecto de una visita: con esta venta pasa al módulo de Clientes.
                       </p>
                     )}
                     <label className="flex items-center gap-2 text-sm text-foreground">
@@ -854,7 +854,7 @@ export function QuoteForm({
         </CardHeader>
 
         {lines.length === 0 ? (
-          <EmptyState title="La cotización está vacía" description="Agrega al menos un producto." />
+          <EmptyState title="La venta está vacía" description="Agrega al menos un producto." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -1013,7 +1013,7 @@ export function QuoteForm({
             Cancelar
           </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Guardando…" : "Guardar cotización"}
+            {isSubmitting ? "Guardando…" : "Guardar venta"}
           </Button>
         </div>
       </div>

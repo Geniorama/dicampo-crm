@@ -9,9 +9,11 @@ export const runtime = "nodejs";
 /** GET /api/rutas */
 export const GET = route(async (request: NextRequest) => {
   await requireUser();
-  const query = routeListQuerySchema.parse(
-    Object.fromEntries(request.nextUrl.searchParams),
-  );
+  // La API sigue devolviendo todas por defecto; la pestaña es cosa de la pantalla.
+  const query = routeListQuerySchema.parse({
+    view: "todas",
+    ...Object.fromEntries(request.nextUrl.searchParams),
+  });
 
   return ok(await listRoutes(query));
 });

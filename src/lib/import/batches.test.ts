@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeReports, planBatches } from "./batches";
+import { DEFAULT_BATCH, mergeReports, planBatches } from "./batches";
 
 const mapping = { externalRef: "col:0", sku: "col:1" };
 const config = { groupBy: "externalRef", maxGroups: 2, maxRows: 100 };
@@ -59,5 +59,14 @@ describe("mergeReports", () => {
 
   it("sin informes no hay nada que juntar", () => {
     expect(mergeReports([])).toBeNull();
+  });
+});
+
+describe("DEFAULT_BATCH", () => {
+  it("parte cualquier carga en lotes de menos de 100 filas", () => {
+    const rows = Array.from({ length: 250 }, (_, index) => [`C-${index}`, "x"]);
+    const batches = planBatches(rows, {}, DEFAULT_BATCH);
+    expect(batches.every((batch) => batch.rows.length < 100)).toBe(true);
+    expect(batches.flatMap((batch) => batch.lines)).toEqual(rows.map((_, index) => index + 1));
   });
 });

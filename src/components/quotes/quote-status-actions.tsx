@@ -6,7 +6,7 @@ import { api, ApiClientError } from "@/lib/api-client";
 import { QUOTE_STATUS_LABEL } from "@/lib/labels";
 import { nextQuoteStatuses } from "@/lib/quote-rules";
 import { Button } from "@/components/ui/button";
-import { Field, Textarea } from "@/components/ui/field";
+import { Field, Select, Textarea } from "@/components/ui/field";
 import type { QuoteStatus } from "@/generated/prisma/enums";
 
 /**
@@ -14,12 +14,22 @@ import type { QuoteStatus } from "@/generated/prisma/enums";
  * las transiciones salen de la misma tabla que usa el servidor. Anular exige
  * motivo, cancela el pedido y devuelve el inventario.
  */
-export function QuoteStatusActions({ quoteId, status }: { quoteId: string; status: QuoteStatus }) {
+export function QuoteStatusActions({
+  quoteId,
+  status,
+  delivered = false,
+}: {
+  quoteId: string;
+  status: QuoteStatus;
+  /** El pedido ya se entregó: anular es anular la factura y la pulpa vuelve. */
+  delivered?: boolean;
+}) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
   const [reason, setReason] = useState("");
+  const [condition, setCondition] = useState<"VENDIBLE" | "DANADA">("VENDIBLE");
 
   const transitions = nextQuoteStatuses(status);
   if (transitions.length === 0) return null;
@@ -28,7 +38,11 @@ export function QuoteStatusActions({ quoteId, status }: { quoteId: string; statu
     setError(null);
     setBusy(true);
     try {
-      await api.post(`/api/cotizaciones/${quoteId}/estado`, { status: next, reason: voidReason });
+      await api.post(`/api/cotizaciones/${quoteId}/estado`, {
+        status: next,
+        reason: voidReason,
+        ...(next === "ANULADO" && delivered ? { returnCondition: condition } : {}),
+      });
       setIsVoiding(false);
       setReason("");
       router.refresh();
@@ -64,8 +78,23 @@ export function QuoteStatusActions({ quoteId, status }: { quoteId: string; statu
       {isVoiding && (
         <div className="space-y-2 rounded-md border border-border p-3">
           <p className="text-xs text-muted-foreground">
-            Anular cancela el pedido y devuelve el inventario reservado.
+            {delivered
+              ? "Anula la factura: el pedido sale de cartera, metas y reportes, y la pulpa vuelve a bodega. Si ya tiene pagos no se puede; usa cambio o reprogramación en el pedido."
+              : "Anular cancela el pedido y devuelve el inventario reservado."}
           </p>
+          {delivered && (
+            <label className="block text-xs font-medium text-muted-foreground">
+              ¿Cómo vuelve la pulpa?
+              <Select
+                value={condition}
+                onChange={(event) => setCondition(event.target.value as "VENDIBLE" | "DANADA")}
+                className="mt-1"
+              >
+                <option value="VENDIBLE">Vendible: reingresa a su lote</option>
+                <option value="DANADA">Dañada: solo queda registrada</option>
+              </Select>
+            </label>
+          )}
           <Field id="voidReason" label="Motivo de la anulación" required>
             {(props) => (
               <Textarea

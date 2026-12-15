@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
+import { prisma } from "./db";
 import { auth } from "./auth";
 import { ForbiddenError, UnauthorizedError } from "./errors";
 import { UserRole } from "@/generated/prisma/enums";
@@ -19,18 +21,31 @@ export type SessionUser = {
   role: UserRole;
 };
 
-/** Devuelve el usuario de la sesión, o `null` si no hay sesión. */
-export async function getCurrentUser(): Promise<SessionUser | null> {
+/**
+ * Devuelve el usuario de la sesión, o `null` si no hay sesión.
+ *
+ * El rol y el estado se leen de la base, no del JWT: el token guarda el rol
+ * con que se inició sesión, así que a quien se le subía el rol a ADMIN
+ * seguía bloqueado (y a quien se desactivaba seguía entrando) hasta volver a
+ * iniciar sesión. `cache` hace una sola consulta por petición.
+ */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  const current = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { name: true, email: true, role: true, active: true },
+  });
+  if (!current?.active) return null;
+
   return {
     id: session.user.id,
-    name: session.user.name ?? "",
-    email: session.user.email ?? "",
-    role: session.user.role,
+    name: current.name,
+    email: current.email,
+    role: current.role,
   };
-}
+});
 
 /**
  * Exige sesión iniciada y, opcionalmente, uno de los roles indicados.

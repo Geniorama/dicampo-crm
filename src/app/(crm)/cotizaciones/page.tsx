@@ -16,8 +16,14 @@ import { Input, Select } from "@/components/ui/field";
 import { formatCOP, formatDate } from "@/lib/format";
 import { flattenSearchParams, type RawSearchParams } from "@/lib/search-params";
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, toOptions } from "@/lib/labels";
+import { OrderStatus, QuoteStatus } from "@/generated/prisma/enums";
 
-export const metadata: Metadata = { title: "Cotizaciones" };
+/** Sí / No de las columnas Entregado y Facturado. */
+function YesNo({ value }: { value: boolean }) {
+  return <Badge tone={value ? "success" : "neutral"}>{value ? "Sí" : "No"}</Badge>;
+}
+
+export const metadata: Metadata = { title: "Ventas" };
 
 const statusOptions = toOptions(QUOTE_STATUS_LABEL);
 
@@ -35,12 +41,12 @@ export default async function QuotesPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Cotizaciones"
-        description={`${total} ${total === 1 ? "cotización" : "cotizaciones"}`}
+        title="Ventas"
+        description={`${total} ${total === 1 ? "venta" : "ventas"}`}
         actions={
           <Link href="/cotizaciones/nuevo" className={buttonVariants()}>
             <Plus aria-hidden="true" />
-            Nueva cotización
+            Nueva venta
           </Link>
         }
       />
@@ -89,8 +95,8 @@ export default async function QuotesPage({
 
         {items.length === 0 ? (
           <EmptyState
-            title="No hay cotizaciones que coincidan"
-            description="Ajusta los filtros o crea una cotización nueva."
+            title="No hay ventas que coincidan"
+            description="Ajusta los filtros o registra una venta nueva."
           />
         ) : (
           <BulkTable entity="cotizaciones" ids={items.map((quote) => quote.id)} actions={user.role === "ADMIN" ? quoteBulkActions : []}>
@@ -99,12 +105,14 @@ export default async function QuotesPage({
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <BulkHeaderCell />
-                  <th scope="col" className="px-4 py-2 font-medium">Cotización</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Venta</th>
                   <th scope="col" className="px-4 py-2 font-medium">Cliente</th>
                   <th scope="col" className="px-4 py-2 font-medium">Fecha</th>
                   <th scope="col" className="px-4 py-2 font-medium">Localidad</th>
                   <th scope="col" className="px-4 py-2 font-medium">Asesor</th>
                   <th scope="col" className="px-4 py-2 font-medium">Estado</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Entregado</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Facturado</th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">Total</th>
                 </tr>
               </thead>
@@ -143,6 +151,12 @@ export default async function QuotesPage({
                       <Badge tone={QUOTE_STATUS_TONE[quote.status]}>
                         {QUOTE_STATUS_LABEL[quote.status]}
                       </Badge>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <YesNo value={quote.order?.status === OrderStatus.ENTREGADO} />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <YesNo value={quote.status === QuoteStatus.FACTURADO} />
                     </td>
                     <td className="tabular px-4 py-2.5 text-right font-medium text-foreground">
                       {formatCOP(quote.total)}

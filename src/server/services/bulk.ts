@@ -17,7 +17,7 @@ import { updateClient } from "./clients";
 import { changeOrderSeller, changeOrderStatus, listSellerOptions } from "./orders";
 import { bulkUpdatePrices } from "./pricing";
 import { changeQuoteStatus } from "./quotes";
-import { changeRouteStatus, updateRoute } from "./routes";
+import { changeRouteStatus, todayInBogota, updateRoute } from "./routes";
 import { updateUser } from "./users";
 
 /**
@@ -353,7 +353,9 @@ async function routes(user: SessionUser, input: BulkInput<"rutas">) {
       select: {
         name: true,
         status: true,
+        date: true,
         scheduleId: true,
+        schedule: { select: { active: true } },
         _count: { select: { orders: true, attempts: true } },
       },
     });
@@ -378,8 +380,14 @@ async function routes(user: SessionUser, input: BulkInput<"rutas">) {
           (route.status === RouteStatus.PLANEADA || route.status === RouteStatus.CANCELADA) &&
           route._count.orders === 0 &&
           route._count.attempts === 0;
-        // Una ruta recurrente borrada se volvería a generar: cancelada, su fecha sigue ocupada.
-        if (unused && !route.scheduleId) {
+        // Una ruta recurrente borrada se volvería a generar si su programación
+        // sigue activa y la fecha no ha pasado: esa se cancela, para que la
+        // fecha siga ocupada. Las demás sin historia se borran.
+        const wouldRegenerate =
+          route.scheduleId !== null &&
+          route.schedule?.active === true &&
+          route.date >= new Date(`${todayInBogota()}T00:00:00.000Z`);
+        if (unused && !wouldRegenerate) {
           await prisma.deliveryRoute.delete({ where: { id } });
           return { label, outcome: "borrado" };
         }
