@@ -74,7 +74,11 @@ export const routeOrdersSchema = z.object({
 
 export type RouteOrdersInput = z.infer<typeof routeOrdersSchema>;
 
+/** Pestañas de /rutas: vigentes (hoy en adelante o en curso), vencidas y todas. */
+export const ROUTE_LIST_VIEWS = ["vigentes", "vencidas", "todas"] as const;
+
 export const routeListQuerySchema = z.object({
+  view: z.enum(ROUTE_LIST_VIEWS).catch("vigentes").default("vigentes"),
   status: z.enum(RouteStatus).optional(),
   zoneId: z.string().cuid().optional(),
   driverId: z.string().cuid().optional(),

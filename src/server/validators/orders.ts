@@ -88,6 +88,8 @@ export const historicalOrderSchema = z
     /** Lo cobrado. Sin dato, el pedido se toma como pagado completo. */
     paidAmount: z.number().min(0, "Lo pagado no puede ser negativo").optional(),
     paymentMethod: z.enum(PaymentMethod).default(PaymentMethod.OTRO),
+    /** Estado contable de la venta que se crea con el pedido. */
+    invoiced: z.boolean().default(false),
   })
   .refine((data) => data.deliveredAt >= data.orderDate, {
     message: "La fecha de entrega no puede ser anterior a la del pedido.",

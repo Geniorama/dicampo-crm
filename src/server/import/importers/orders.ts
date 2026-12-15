@@ -216,6 +216,18 @@ export const ordersImporter: GroupImporter<Ctx> = {
       }
     });
 
+    const deliveredRaw = firstText(rows, "delivered");
+    if (deliveredRaw !== undefined && parseBoolean(deliveredRaw) === false) {
+      throw new BusinessRuleError(
+        "Entregado = No: una venta por despachar se registra en Nueva venta, para que reserve inventario.",
+      );
+    }
+    const invoicedRaw = firstText(rows, "invoiced");
+    const invoiced = invoicedRaw === undefined ? false : parseBoolean(invoicedRaw);
+    if (invoiced === null) {
+      throw new ValidationError(`Facturado: no se entiende «${invoicedRaw}». Escribe Sí o No.`);
+    }
+
     const paid = paidAmount(firstText(rows, "paid"));
     const orderDate = businessNoon(orderDay);
 
@@ -233,6 +245,7 @@ export const ordersImporter: GroupImporter<Ctx> = {
       // "Todo" se resuelve al conocer el total, que lo calcula el servidor.
       paidAmount: paid === "TOTAL" ? undefined : paid,
       paymentMethod: enumValue(head, "paymentMethod", PAYMENT_METHOD_LABEL, "Medio de pago"),
+      invoiced,
     });
 
     // La simulación recorre las mismas validaciones; solo no escribe.
@@ -255,6 +268,7 @@ export const ordersImporter: GroupImporter<Ctx> = {
         formatCOP(total),
         sellerName,
         paidValue >= total ? "pagado" : `debe ${formatCOP(total - paidValue)}`,
+        invoiced ? "facturada" : "por facturar",
       ].join(" · "),
     };
   },

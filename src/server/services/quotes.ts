@@ -103,6 +103,7 @@ export async function listQuotes(user: SessionUser, query: QuoteListQuery) {
         client: { select: { id: true, businessName: true, tradeName: true } },
         seller: { select: { id: true, name: true } },
         legacySeller: true,
+        order: { select: { status: true } },
         _count: { select: { items: true } },
       },
     }),

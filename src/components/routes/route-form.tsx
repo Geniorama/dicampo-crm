@@ -24,6 +24,7 @@ export function RouteForm({
   drivers: Choice[];
 }) {
   const router = useRouter();
+  const [created, setCreated] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -39,10 +40,13 @@ export function RouteForm({
   });
 
   async function onSubmit(values: RouteCreateInput) {
+    if (created) return;
     setFormError(null);
     try {
-      const created = await api.post<{ id: string }>("/api/rutas", values);
-      router.push(`/rutas/${created.id}`);
+      const route = await api.post<{ id: string }>("/api/rutas", values);
+      // El botón sigue bloqueado mientras navega: un segundo clic duplicaba la ruta.
+      setCreated(true);
+      router.push(`/rutas/${route.id}`);
       router.refresh();
     } catch (error) {
       setFormError(
@@ -142,8 +146,8 @@ export function RouteForm({
           <Button variant="secondary" onClick={() => router.back()}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Creando…" : "Crear ruta"}
+          <Button type="submit" disabled={isSubmitting || created}>
+            {isSubmitting || created ? "Creando…" : "Crear ruta"}
           </Button>
         </div>
       </div>

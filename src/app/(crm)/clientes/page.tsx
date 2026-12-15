@@ -158,6 +158,7 @@ export default async function ClientsPage({
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <BulkHeaderCell />
+                  <th scope="col" className="px-2 py-2 text-right font-medium">#</th>
                   <th scope="col" className="px-4 py-2 font-medium">Código</th>
                   <th scope="col" className="px-4 py-2 font-medium">Cliente</th>
                   <th scope="col" className="px-4 py-2 font-medium">NIT</th>
@@ -168,12 +169,15 @@ export default async function ClientsPage({
                 </tr>
               </thead>
               <tbody>
-                {items.map((client) => (
+                {items.map((client, index) => (
                   <tr
                     key={client.id}
                     className="border-b border-border last:border-0 hover:bg-muted"
                   >
                     <BulkCell id={client.id} label={client.businessName} />
+                    <td className="tabular px-2 py-2.5 text-right text-xs text-muted-foreground">
+                      {(page - 1) * query.pageSize + index + 1}
+                    </td>
                     <td className="tabular px-4 py-2.5 text-muted-foreground">
                       {formatClientCode(client.sequence)}
                     </td>

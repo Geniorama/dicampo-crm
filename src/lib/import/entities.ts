@@ -11,7 +11,7 @@ import {
   PRODUCT_CATEGORY_LABEL,
   toOptions,
 } from "@/lib/labels";
-import type { ImportBatchConfig } from "./batches";
+import { MAX_ROWS_PER_REQUEST, type ImportBatchConfig } from "./batches";
 import type { ImportMode } from "./types";
 
 /**
@@ -863,22 +863,24 @@ const oportunidades: ImportEntity = {
 
 const pedidos: ImportEntity = {
   key: "pedidos",
-  label: "Pedidos históricos",
+  label: "Ventas históricas",
   description:
-    "Ventas que ya ocurrieron, una fila por producto vendido. Entran entregadas y cuentan para las ventas de cada vendedor, sus metas, los reportes y la cartera.",
-  moduleHref: "/pedidos",
-  moduleLabel: "Pedidos",
+    "Ventas que ya ocurrieron, una fila por producto vendido. Entran entregadas, aparecen en Ventas con su estado de facturación y cuentan para las ventas de cada vendedor, sus metas, los reportes y la cartera.",
+  moduleHref: "/cotizaciones",
+  moduleLabel: "Ventas",
   identity: "Número de pedido: las filas con el mismo número forman un pedido, y un número ya cargado no se repite.",
   // Una venta pasada es un hecho: no se reescribe por archivo.
   modes: ["crear"],
   notes: [
-    "No descuentan inventario: esa mercancía ya salió. Para pedidos por despachar, usa Nuevo pedido.",
+    "No descuentan inventario: esa mercancía ya salió. Las ventas por despachar se registran en Nueva venta.",
+    "Entregado: Sí (o vacío). Una fila con Entregado = No se rechaza: regístrala en Nueva venta para que reserve inventario.",
+    "Facturado: Sí la deja como Facturada; No o vacío, Pendiente por facturar.",
     "Si falta el vendedor, la venta es del responsable del cliente.",
     "Sin precio unitario se usa la lista de precios actual del cliente. El precio va sin IVA: el CRM lo suma según el producto.",
     "Sin columna de pagado, el pedido se toma como pagado completo. Escribe No (o lo abonado) para que quede en cartera.",
     "Se envía por lotes de pocos pedidos. Si se corta a mitad, vuelve a subir el mismo archivo: lo ya cargado se omite.",
   ],
-  batch: { groupBy: "externalRef", maxGroups: 25, maxRows: 150 },
+  batch: { groupBy: "externalRef", maxGroups: 25, maxRows: MAX_ROWS_PER_REQUEST },
   fields: [
     {
       key: "externalRef",
@@ -912,7 +914,7 @@ const pedidos: ImportEntity = {
       key: "deliveredAt",
       label: "Fecha de entrega",
       group: "Pedido",
-      aliases: ["entrega", "fecha entrega", "entregado"],
+      aliases: ["entrega", "fecha entrega", "fecha de entrega"],
       hint: "Sin ella, la del pedido. De aquí corre el plazo de pago.",
       example: "06/09/2026",
     },
@@ -948,6 +950,22 @@ const pedidos: ImportEntity = {
       aliases: ["forma de pago", "plazo", "condiciones"],
       options: toOptions(PAYMENT_TERMS_LABEL),
       hint: "Sin ella, la del cliente.",
+    },
+    {
+      key: "delivered",
+      label: "Entregado",
+      group: "Pedido",
+      aliases: ["entregado", "entregada", "despachado", "estado entrega"],
+      hint: "Sí o No. Sin dato: entregado.",
+      example: "Sí",
+    },
+    {
+      key: "invoiced",
+      label: "Facturado",
+      group: "Pedido",
+      aliases: ["facturado", "facturada", "estado factura", "estado facturacion"],
+      hint: "Sí o No. Sin dato: pendiente por facturar.",
+      example: "No",
     },
     {
       key: "paid",

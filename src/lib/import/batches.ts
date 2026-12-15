@@ -17,8 +17,8 @@ import type { ColumnMapping, ImportReport } from "./types";
  */
 
 export type ImportBatchConfig = {
-  /** Campo que agrupa filas en una unidad (el número del pedido). */
-  groupBy: string;
+  /** Campo que agrupa filas en una unidad (el número del pedido). Sin él, cada fila es una unidad. */
+  groupBy?: string;
   /** Unidades por lote. */
   maxGroups: number;
   /** Tope de filas por lote; una unidad sola nunca se parte. */
@@ -30,6 +30,19 @@ export type ImportBatch = {
   /** Número de cada fila en el archivo (la primera bajo el encabezado es la 1). */
   lines: number[];
   groups: number;
+};
+
+/**
+ * Tope de filas por petición. El servidor acepta hasta 100 registros por
+ * carga (no se amplían recursos), así que **toda** carga se parte en lotes
+ * por debajo de ese número antes de salir del navegador.
+ */
+export const MAX_ROWS_PER_REQUEST = 90;
+
+/** Reparto por defecto: filas sueltas, de a `MAX_ROWS_PER_REQUEST`. */
+export const DEFAULT_BATCH: ImportBatchConfig = {
+  maxGroups: MAX_ROWS_PER_REQUEST,
+  maxRows: MAX_ROWS_PER_REQUEST,
 };
 
 /** Llave de agrupación tolerante a mayúsculas, tildes y espacios. */
@@ -46,7 +59,8 @@ export function planBatches(
   // es su propia unidad: el servidor la rechazará con su motivo.
   const groups = new Map<string, number[]>();
   rows.forEach((row, index) => {
-    const key = groupKeyOf(readMappedRow(row, mapping)[config.groupBy]) || `#${index}`;
+    const key =
+      (config.groupBy && groupKeyOf(readMappedRow(row, mapping)[config.groupBy])) || `#${index}`;
     const members = groups.get(key);
     if (members) members.push(index);
     else groups.set(key, [index]);

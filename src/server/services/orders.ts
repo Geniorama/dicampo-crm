@@ -6,7 +6,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "../errors";
-import { UserRole, OrderStatus } from "@/generated/prisma/enums";
+import { UserRole, OrderStatus, QuoteStatus } from "@/generated/prisma/enums";
 import type { SessionUser } from "../guards";
 import { buildPriceResolver } from "./pricing";
 import { allocateStockForOrder, returnStockForOrder } from "./inventory";
@@ -381,6 +381,7 @@ export async function prepareHistoricalOrder(
       ownerId: true,
       paymentTerms: true,
       priceListId: true,
+      billingMode: true,
       addresses: {
         where: { active: true },
         orderBy: { isPrimary: "desc" },
@@ -410,6 +411,21 @@ export async function prepareHistoricalOrder(
     );
   }
 
+  // La venta del pedido usa el mismo número. Si ya existía sin pedido (el
+  // histórico del Excel comercial), se le vincula; con pedido, es otra venta.
+  const existingQuote = await prisma.quote.findUnique({
+    where: { code: input.externalRef },
+    select: { id: true, clientId: true, orderId: true },
+  });
+  if (existingQuote?.orderId) {
+    throw new ConflictError(`La venta ${input.externalRef} ya tiene un pedido.`);
+  }
+  if (existingQuote && existingQuote.clientId !== client.id) {
+    throw new BusinessRuleError(
+      `Ya hay una venta ${input.externalRef} de otro cliente: revisa el número.`,
+    );
+  }
+
   return {
     client,
     sellerId,
@@ -417,6 +433,7 @@ export async function prepareHistoricalOrder(
     totals,
     items: data,
     paid,
+    existingQuoteId: existingQuote?.id,
   };
 }
 
@@ -457,6 +474,35 @@ export async function importHistoricalOrder(
         },
         select: { id: true, orderNumber: true, total: true },
       });
+
+      // Toda venta se ve en el módulo Ventas: el tablero de pedidos y la
+      // columna Facturado salen de la cotización vinculada.
+      const quoteStatus = input.invoiced ? QuoteStatus.FACTURADO : QuoteStatus.PENDIENTE_FACTURAR;
+      if (prepared.existingQuoteId) {
+        await tx.quote.update({
+          where: { id: prepared.existingQuoteId },
+          data: { orderId: order.id, status: quoteStatus },
+        });
+      } else {
+        await tx.quote.create({
+          data: {
+            code: input.externalRef,
+            clientId: prepared.client.id,
+            addressId: prepared.addressId,
+            sellerId: prepared.sellerId,
+            status: quoteStatus,
+            quoteDate: input.orderDate,
+            billingMode: prepared.client.billingMode,
+            subtotal: prepared.totals.subtotal,
+            discount: prepared.totals.discount,
+            tax: prepared.totals.tax,
+            total: prepared.totals.total,
+            notes: input.notes,
+            orderId: order.id,
+            items: { create: prepared.items },
+          },
+        });
+      }
 
       // El cobro pasa por la misma regla de saldo que /cartera.
       if (prepared.paid > 0) {

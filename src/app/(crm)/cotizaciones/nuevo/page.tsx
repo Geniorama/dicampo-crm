@@ -15,7 +15,7 @@ import {
   type QuoteVariantOption,
 } from "@/components/quotes/quote-form";
 
-export const metadata: Metadata = { title: "Nueva cotización" };
+export const metadata: Metadata = { title: "Nueva venta" };
 
 export default async function NewQuotePage({
   searchParams,
@@ -157,7 +157,7 @@ export default async function NewQuotePage({
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <PageHeader
-        title="Nueva cotización"
+        title="Nueva venta"
         description="Al guardarla se crea el pedido y se reserva el inventario."
       />
 

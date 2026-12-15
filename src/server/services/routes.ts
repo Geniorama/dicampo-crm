@@ -1,6 +1,7 @@
 import { prisma } from "../db";
 import type { Prisma } from "@/generated/prisma/client";
-import { BusinessRuleError, ForbiddenError, NotFoundError } from "../errors";
+import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import { lockKey } from "../locks";
 import { OrderStatus, RouteStatus, UserRole } from "@/generated/prisma/enums";
 import { TZDate } from "@date-fns/tz";
 import { BUSINESS_TIME_ZONE } from "@/lib/format";
@@ -60,11 +61,23 @@ export function nextRouteStatuses(from: RouteStatus): RouteStatus[] {
 }
 
 export async function listRoutes(query: RouteListQuery) {
-  const { status, zoneId, driverId, from, to } = query;
-  await materializeScheduledRoutes(todayInBogota());
+  const { view = "vigentes", status, zoneId, driverId, from, to } = query;
+  const today = todayInBogota();
+  await materializeScheduledRoutes(today);
+
+  // Vencida = su fecha ya pasó y no está en curso. No se borran (guardan la
+  // historia de entregas): se archivan en su propia pestaña.
+  const todayDate = new Date(`${today}T00:00:00.000Z`);
+  const viewFilter =
+    view === "vencidas"
+      ? { date: { lt: todayDate }, status: { not: RouteStatus.EN_RUTA } }
+      : view === "vigentes"
+        ? { OR: [{ date: { gte: todayDate } }, { status: RouteStatus.EN_RUTA }] }
+        : {};
 
   return prisma.deliveryRoute.findMany({
     where: {
+      AND: [viewFilter],
       ...(status ? { status } : {}),
       ...(zoneId ? { zoneId } : {}),
       ...(driverId ? { driverId } : {}),
@@ -167,11 +180,29 @@ export async function createRoute(input: RouteCreateInput) {
   if (!repeatWeekly) return prisma.deliveryRoute.create({ data });
 
   // Repetida: la programación nace con la ruta y esta es su primera fecha.
+  const weekday = isoWeekday(data.date.toISOString().slice(0, 10));
   const route = await prisma.$transaction(async (tx) => {
+    // Un doble clic en "Crear ruta" creaba dos programaciones iguales y, con
+    // ellas, dos rutas por fecha. El candado serializa los envíos y la
+    // consulta rechaza el segundo.
+    await lockKey(tx, `route-schedule:${weekday}:${data.name.trim().toLowerCase()}`);
+    const duplicate = await tx.routeSchedule.findFirst({
+      where: {
+        active: true,
+        weekday,
+        name: { equals: data.name.trim(), mode: "insensitive" },
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictError(
+        `Ya existe la ruta recurrente "${data.name}" para ese día de la semana.`,
+      );
+    }
     const schedule = await tx.routeSchedule.create({
       data: {
         name: data.name,
-        weekday: isoWeekday(data.date.toISOString().slice(0, 10)),
+        weekday,
         startsOn: data.date,
         zoneId: data.zoneId,
         driverId: data.driverId,

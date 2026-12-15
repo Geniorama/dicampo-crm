@@ -15,10 +15,17 @@ import { Select } from "@/components/ui/field";
 import { formatCalendarDate } from "@/lib/format";
 import { flattenSearchParams, type RawSearchParams } from "@/lib/search-params";
 import { ROUTE_STATUS_LABEL, ROUTE_STATUS_TONE, toOptions } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Rutas" };
 
 const statusOptions = toOptions(ROUTE_STATUS_LABEL);
+
+const VIEWS = [
+  { key: "vigentes", label: "Vigentes" },
+  { key: "vencidas", label: "Vencidas" },
+  { key: "todas", label: "Todas" },
+] as const;
 
 export default async function RoutesPage({
   searchParams,
@@ -67,7 +74,26 @@ export default async function RoutesPage({
       />
 
       <Card>
+        <div role="tablist" aria-label="Rutas por fecha" className="flex flex-wrap gap-1 border-b border-border px-4">
+          {VIEWS.map((view) => (
+            <Link
+              key={view.key}
+              role="tab"
+              aria-selected={view.key === query.view}
+              href={view.key === "vigentes" ? "/rutas" : `/rutas?view=${view.key}`}
+              className={cn(
+                "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
+                view.key === query.view
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {view.label}
+            </Link>
+          ))}
+        </div>
         <form className="flex flex-wrap items-end gap-3 border-b border-border p-4">
+          <input type="hidden" name="view" value={query.view} />
           <div>
             <label htmlFor="status" className="text-xs font-medium text-muted-foreground">
               Estado

@@ -24,7 +24,7 @@ import {
 } from "@/lib/labels";
 import { whatsappLink } from "@/lib/whatsapp";
 
-export const metadata: Metadata = { title: "Cotización" };
+export const metadata: Metadata = { title: "Venta" };
 
 export default async function QuoteDetailPage({
   params,
