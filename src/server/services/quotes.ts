@@ -8,7 +8,7 @@ import { OrderStatus, QuoteStatus, UserRole } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SessionUser } from "../guards";
 import { buildPriceResolver } from "./pricing";
-import { changeOrderStatus, createOrder, resolveOrderSeller } from "./orders";
+import { annulDeliveredOrder, changeOrderStatus, createOrder, resolveOrderSeller } from "./orders";
 import { assertClientNotBlocked } from "./receivables";
 import { lockKey } from "../locks";
 import { TZDate } from "@date-fns/tz";
@@ -614,7 +614,13 @@ export async function changeQuoteStatus(
         where: { id: quote.orderId },
         select: { status: true },
       });
-      if (order && order.status !== OrderStatus.CANCELADO) {
+      if (order?.status === OrderStatus.ENTREGADO) {
+        // Anulación de factura: saca la venta de cartera y metas y la pulpa vuelve.
+        await annulDeliveredOrder(user, quote.orderId, {
+          reason: input.reason,
+          condition: input.returnCondition ?? "VENDIBLE",
+        });
+      } else if (order && order.status !== OrderStatus.CANCELADO) {
         // Devuelve el inventario reservado; falla si el pedido ya salió a ruta.
         await changeOrderStatus(user, quote.orderId, {
           status: OrderStatus.CANCELADO,

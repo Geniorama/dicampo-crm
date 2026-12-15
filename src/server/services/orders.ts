@@ -6,7 +6,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "../errors";
-import { UserRole, OrderStatus, QuoteStatus } from "@/generated/prisma/enums";
+import { UserRole, OrderStatus, QuoteStatus, StockMovementType } from "@/generated/prisma/enums";
 import type { SessionUser } from "../guards";
 import { buildPriceResolver } from "./pricing";
 import { allocateStockForOrder, returnStockForOrder } from "./inventory";
@@ -596,6 +596,98 @@ export async function updateOrder(
       include: { items: true },
     });
   });
+}
+
+/**
+ * Anulación de la factura de un pedido ya **entregado** (el tendero no pagó o
+ * devolvió todo). Es la única salida de ENTREGADO: el pedido pasa a CANCELADO,
+ * con lo que deja de contar en cartera, metas y reportes, y la pulpa vuelve.
+ *
+ * - Vendible: reingresa a los lotes de donde salió (como una cancelación).
+ * - Dañada: queda en el kardex como DEVOLUCION_DANADA y no suma stock.
+ *
+ * Un pedido con pagos no se anula aquí: el dinero recibido se devuelve fuera
+ * del CRM y `Payment` es solo-inserción, así que el saldo quedaría negativo.
+ * Las devoluciones que no tocan la factura (cambio, reprogramación) van por
+ * `registerOrderExchange` en inventario.
+ */
+export async function annulDeliveredOrder(
+  user: SessionUser,
+  id: string,
+  input: { reason: string; condition: "VENDIBLE" | "DANADA" },
+) {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      clientId: true,
+      stockAppliedAt: true,
+      payments: { select: { amount: true } },
+    },
+  });
+  if (!order) throw new NotFoundError("El pedido");
+  if (order.status !== OrderStatus.ENTREGADO) {
+    throw new BusinessRuleError("Solo se anula así un pedido ya entregado.");
+  }
+  const paid = order.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+  if (paid > 0) {
+    throw new BusinessRuleError(
+      "El pedido tiene pagos registrados: no se puede anular la factura completa. Registra el cambio o devolución sin afectar la venta.",
+    );
+  }
+
+  const exchanges = await prisma.stockMovement.count({
+    where: {
+      orderId: id,
+      type: { in: [StockMovementType.DEVOLUCION, StockMovementType.DEVOLUCION_DANADA] },
+    },
+  });
+  if (exchanges > 0) {
+    throw new BusinessRuleError(
+      "El pedido ya tiene cambios o devoluciones registrados: anularlo completo devolvería dos veces la pulpa.",
+    );
+  }
+
+  const reason = `Anulación de factura: ${input.reason}`;
+  const now = new Date();
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (input.condition === "VENDIBLE") {
+      await returnStockForOrder(tx, id, user.id, reason);
+    } else {
+      const sold = await tx.stockMovement.findMany({
+        where: { orderId: id, type: StockMovementType.SALIDA_VENTA },
+        select: { variantId: true, lotId: true, quantity: true },
+      });
+      for (const movement of sold) {
+        await tx.stockMovement.create({
+          data: {
+            type: StockMovementType.DEVOLUCION_DANADA,
+            variantId: movement.variantId,
+            lotId: movement.lotId,
+            quantity: Math.abs(Number(movement.quantity)),
+            orderId: id,
+            userId: user.id,
+            reason,
+          },
+        });
+      }
+    }
+
+    return tx.order.update({
+      where: { id },
+      data: {
+        status: OrderStatus.CANCELADO,
+        cancelledAt: now,
+        cancelReason: reason,
+        stockAppliedAt: null,
+      },
+    });
+  });
+
+  await refreshClientSalesStats(updated.clientId);
+  return updated;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { prisma } from "../db";
+import { EXCHANGE_REASON_PREFIX } from "./inventory";
 import { LotStatus, StockMovementType } from "@/generated/prisma/enums";
 import { monthBounds } from "@/lib/goals";
 import {
@@ -64,8 +65,9 @@ export async function getInventoryPanel(month: string, now: Date = new Date()) {
         by: ["type"],
         where: {
           createdAt: inMonth,
-          // Sin pedido: la devolución que genera una cancelación no es de un cliente.
-          orderId: null,
+          // Sin pedido: la devolución que genera una cancelación no es de un
+          // cliente. Los cambios sí lo son, aunque lleven el pedido.
+          OR: [{ orderId: null }, { reason: { startsWith: EXCHANGE_REASON_PREFIX } }],
           type: {
             in: [
               StockMovementType.MUESTRA,

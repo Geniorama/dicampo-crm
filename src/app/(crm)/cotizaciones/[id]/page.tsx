@@ -199,7 +199,13 @@ export default async function QuoteDetailPage({
                   : "Sin descuento"}
               </p>
 
-              {user.role === "ADMIN" && <QuoteStatusActions quoteId={quote.id} status={quote.status} />}
+              {user.role === "ADMIN" && (
+                <QuoteStatusActions
+                  quoteId={quote.id}
+                  status={quote.status}
+                  delivered={quote.order?.status === "ENTREGADO"}
+                />
+              )}
 
               {quote.order && (
                 <p className="text-sm">

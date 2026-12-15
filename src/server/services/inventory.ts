@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import { LotStatus, StockMovementType } from "@/generated/prisma/enums";
+import { LotStatus, OrderStatus, StockMovementType } from "@/generated/prisma/enums";
 import { prisma } from "../db";
 import { BusinessRuleError, ConflictError, NotFoundError } from "../errors";
 import type { SessionUser } from "../guards";
@@ -7,6 +7,7 @@ import { allocateFefo } from "@/lib/fefo";
 import type {
   LotCreateInput,
   LotListQuery,
+  OrderExchangeInput,
   ReturnInput,
   SampleInput,
   StockAdjustmentInput,
@@ -503,5 +504,158 @@ export async function registerReturn(user: SessionUser, input: ReturnInput) {
         reason: input.reason ?? "Devolución vendible",
       },
     });
+  });
+}
+
+// ── Cambios y reprogramaciones de pedidos entregados ─────────
+
+/**
+ * Prefijo del motivo de los movimientos de un cambio. Llevan `orderId` (se ven
+ * en el pedido y frenan una anulación posterior), y el panel los cuenta como
+ * devolución de cliente por este prefijo, no como cancelación.
+ */
+export const EXCHANGE_REASON_PREFIX = "Sin afectar factura";
+
+const EXCHANGE_KIND_LABEL = {
+  CAMBIO: "cambio",
+  REPROGRAMACION: "reprogramación",
+  OTRO: "devolución",
+} as const;
+
+/**
+ * Registra un cambio o una reprogramación de un pedido ya entregado. No toca
+ * el total, los pagos ni el estado: la factura y la cartera siguen iguales.
+ * Lo devuelto vendible reingresa al lote de donde salió (o al vigente más
+ * nuevo de ese producto); lo dañado solo queda en el kardex. La reposición
+ * sale por FEFO.
+ */
+export async function registerOrderExchange(
+  user: SessionUser,
+  orderId: string,
+  input: OrderExchangeInput,
+) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      items: { select: { variantId: true, quantity: true } },
+    },
+  });
+  if (!order) throw new NotFoundError("El pedido");
+  if (order.status !== OrderStatus.ENTREGADO) {
+    throw new BusinessRuleError("Los cambios se registran sobre pedidos ya entregados.");
+  }
+
+  const ordered = new Map<string, number>();
+  for (const item of order.items) {
+    ordered.set(item.variantId, (ordered.get(item.variantId) ?? 0) + Number(item.quantity));
+  }
+  for (const line of input.lines) {
+    const max = ordered.get(line.variantId);
+    if (max === undefined) throw new BusinessRuleError("Ese producto no está en el pedido.");
+    if (line.returned > max) {
+      throw new BusinessRuleError(`No se puede devolver más de lo pedido (${max}).`);
+    }
+  }
+
+  const reason = [
+    `${EXCHANGE_REASON_PREFIX}: ${EXCHANGE_KIND_LABEL[input.kind]} del pedido #${order.orderNumber}`,
+    input.reason,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return prisma.$transaction(async (tx) => {
+    for (const line of input.lines) {
+      if (line.returned > 0 && line.condition === "DANADA") {
+        await tx.stockMovement.create({
+          data: {
+            type: StockMovementType.DEVOLUCION_DANADA,
+            variantId: line.variantId,
+            quantity: line.returned,
+            orderId,
+            userId: user.id,
+            reason,
+          },
+        });
+      } else if (line.returned > 0) {
+        // El lote de donde salió; si el pedido es histórico (sin kardex) o ese
+        // lote ya no sirve, el vigente más nuevo del producto.
+        const source = await tx.stockMovement.findFirst({
+          where: { orderId, variantId: line.variantId, type: StockMovementType.SALIDA_VENTA },
+          select: { lotId: true },
+        });
+        const now = new Date();
+        const usable = { status: { in: [LotStatus.DISPONIBLE, LotStatus.AGOTADO] }, expiryDate: { gt: now } };
+        const lot =
+          (source?.lotId
+            ? await tx.lot.findFirst({ where: { id: source.lotId, ...usable } })
+            : null) ??
+          (await tx.lot.findFirst({
+            where: { variantId: line.variantId, ...usable },
+            orderBy: { expiryDate: "desc" },
+          }));
+        if (!lot) {
+          throw new BusinessRuleError(
+            "No hay un lote vigente de ese producto para reingresar la pulpa: regístrala como dañada.",
+          );
+        }
+        await tx.lot.update({
+          where: { id: lot.id },
+          data: {
+            quantityAvailable: Number(lot.quantityAvailable) + line.returned,
+            ...(lot.status === LotStatus.AGOTADO ? { status: LotStatus.DISPONIBLE } : {}),
+          },
+        });
+        await tx.stockMovement.create({
+          data: {
+            type: StockMovementType.DEVOLUCION,
+            variantId: line.variantId,
+            lotId: lot.id,
+            quantity: line.returned,
+            orderId,
+            userId: user.id,
+            reason,
+          },
+        });
+      }
+
+      if (line.replaced > 0) {
+        const lots = await lockAvailableLots(tx, line.variantId);
+        const { allocations, shortfall } = allocateFefo(
+          lots.map((lot) => ({ id: lot.id, available: Number(lot.quantityAvailable) })),
+          line.replaced,
+        );
+        if (shortfall > 0) {
+          throw new BusinessRuleError(`No hay pulpa suficiente para reponer. Faltan ${shortfall}.`, {
+            variantId: line.variantId,
+            missing: shortfall,
+          });
+        }
+        for (const allocation of allocations) {
+          await tx.lot.update({
+            where: { id: allocation.lotId },
+            data: {
+              quantityAvailable: allocation.remaining,
+              ...(allocation.remaining === 0 ? { status: LotStatus.AGOTADO } : {}),
+            },
+          });
+          await tx.stockMovement.create({
+            data: {
+              type: StockMovementType.SALIDA_VENTA,
+              variantId: line.variantId,
+              lotId: allocation.lotId,
+              quantity: -allocation.taken,
+              orderId,
+              userId: user.id,
+              reason: `${reason} · reposición`,
+            },
+          });
+        }
+      }
+    }
+    return { orderId, lines: input.lines.length };
   });
 }
