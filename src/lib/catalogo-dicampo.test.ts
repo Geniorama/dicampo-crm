@@ -3,25 +3,25 @@ import { buildSku } from "@/server/services/catalog";
 import { NET_WEIGHT_G } from "@/server/validators/catalog";
 import { BLOCK_500G_FLAVORS, CATALOG } from "../../scripts/datos/catalogo-dicampo";
 
-/** SKU que ya tiene cada sabor en la base de producción (17 productos sembrados). */
+/** SKU de cada sabor en producción (esquema de Dicampo, dic. 2026). */
 const EXISTING_SKUS: Record<string, string> = {
-  Mango: "MAN-K",
-  Fresa: "FRE-K",
-  Lulo: "LUL-K",
-  Mora: "MOR-K",
-  Guanábana: "GUA-K",
-  Maracuyá: "MAR-K",
-  Mandarina: "MND-K",
+  Mango: "MANGO-K",
+  Fresa: "FRESA-K",
+  Lulo: "LULO-K",
+  Mora: "MORA-K",
+  Guanábana: "GUANABANA-K",
+  Maracuyá: "MARACUYA-K",
+  Mandarina: "MANDARINA-K",
   Uva: "UVA-K",
-  Piña: "PIN-K",
-  "Frutos Rojos": "FRO-K",
-  "Frutos Amarillos": "FAM-K",
-  "Piña Colada": "PCO-K",
-  Limonada: "LIM-K",
-  "Limón Hierbabuena": "LHB-K",
-  "Limón Cereza": "LCE-K",
-  "Limón Mango Biche": "LMB-K",
-  "Limón Coco": "LCO-K",
+  Piña: "PINA-K",
+  "Frutos Rojos": "FRUTOSROJOS-K",
+  "Frutos Amarillos": "FRUTOSAMARILLOS-K",
+  "Piña Colada": "PINACOLADA-K",
+  Limonada: "LIM-NATURAL-K",
+  "Limón Hierbabuena": "LIM-HIERBABUENA-K",
+  "Limón Cereza": "LIM-CEREZADA-K",
+  "Limón Mango Biche": "LIM-MANGOBICHE-K",
+  "Limón Coco": "LIM-COCO-K",
 };
 
 const variants = CATALOG.flatMap((product) => product.variants.map((variant) => ({ product, variant })));
@@ -64,7 +64,7 @@ describe("datos del catálogo de Dicampo", () => {
   });
 
   it("los SKU coinciden con los que generaría el CRM, salvo los fijados a mano", () => {
-    const manual = new Set(["LPN-K", "MIX-K", "NAR-K", "MSE-K", "MDE-K"]);
+    const manual = new Set(["LIM-PANELADA-K", "MIX-K", "NARANJA-K", "MARACUYA-SEMILLA-K", "MORA-DESPITONADA-K"]);
     for (const { product, variant } of variants) {
       if (product.category === "ZUMO" || manual.has(variant.sku) || EXISTING_SKUS[product.flavor]) continue;
       expect(variant.sku).toBe(buildSku(product.flavor, variant.presentation));

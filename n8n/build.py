@@ -619,7 +619,7 @@ tool(
     [(
         "oportunidad",
         'Objeto con clientId (texto), interes (arreglo de {sku, kilosMes}) y notas (texto opcional). '
-        'Ejemplo: {"clientId":"c123","interes":[{"sku":"MAN-K","kilosMes":20}],"notas":"Para jugos"}',
+        'Ejemplo: {"clientId":"c123","interes":[{"sku":"MANGO-K","kilosMes":20}],"notas":"Para jugos"}',
         "json",
     )],
 )
