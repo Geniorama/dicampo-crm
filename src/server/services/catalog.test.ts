@@ -5,16 +5,16 @@ import { buildSku } from "./catalog";
 describe("buildSku", () => {
   it("genera el SKU de un sabor simple", () => {
     expect(buildSku("Mango", Presentation.KILO)).toBe("MANGO-K");
-    expect(buildSku("Mango", Presentation.LIBRA)).toBe("MANGO-L");
+    expect(buildSku("Mango", Presentation.LIBRA)).toBe("MANGO-B500");
   });
 
   it("elimina las tildes", () => {
-    expect(buildSku("Maracuyá", Presentation.KILO)).toBe("MARACU-K");
-    expect(buildSku("Guanábana", Presentation.KILO)).toBe("GUANAB-K");
+    expect(buildSku("Maracuyá", Presentation.KILO)).toBe("MARACUYA-K");
+    expect(buildSku("Guanábana", Presentation.KILO)).toBe("GUANABANA-K");
   });
 
-  it("descarta espacios y recorta a seis letras", () => {
-    expect(buildSku("Limón Hierbabuena", Presentation.KILO)).toBe("LIMONH-K");
-    expect(buildSku("Frutos Rojos", Presentation.KILO)).toBe("FRUTOS-K");
+  it("junta las palabras sin recortar", () => {
+    expect(buildSku("Frutos Rojos", Presentation.KILO)).toBe("FRUTOSROJOS-K");
+    expect(buildSku("Piña Colada", Presentation.KILO)).toBe("PINACOLADA-K");
   });
 });

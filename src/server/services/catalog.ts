@@ -20,13 +20,16 @@ import {
  */
 
 /**
- * Genera un SKU legible a partir del sabor: "Limón Hierbabuena" + KILO →
- * "LIMHIE-K". Se normalizan los acentos para que el código sea ASCII.
+ * Genera un SKU legible a partir del sabor, con el esquema de SKU que Dicampo
+ * adoptó en dic. 2026: "Piña Colada" + KILO → "PINACOLADA-K", "Mango" + LIBRA
+ * → "MANGO-B500" (bloque de 500 g). Se normalizan los acentos para que el
+ * código sea ASCII. Limonadas y zumos llevan prefijo (LIM-, ZUMO-) y se fijan
+ * a mano en `variantCreateSchema.sku`.
  */
-/** Sufijo del SKU por presentación: MAN-K (kilo), MAN-L (libra), ZNA-1L (litro). */
+/** Sufijo del SKU por presentación: MANGO-K (kilo), MANGO-B500 (bloque de 500 g), ZUMO-NARANJA-1L (litro). */
 const PRESENTATION_SKU_SUFFIX: Record<Presentation, string> = {
   KILO: "K",
-  LIBRA: "L",
+  LIBRA: "B500",
   MEDIO_LITRO: "500ML",
   LITRO: "1L",
   TRES_LITROS: "3L",
@@ -38,8 +41,7 @@ export function buildSku(flavor: string, presentation: Presentation): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-zA-Z]/g, "")
-    .toUpperCase()
-    .slice(0, 6);
+    .toUpperCase();
 
   return `${slug}-${PRESENTATION_SKU_SUFFIX[presentation]}`;
 }
