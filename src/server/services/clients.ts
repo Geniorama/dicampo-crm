@@ -174,6 +174,7 @@ export async function getClient(user: SessionUser, id: string) {
     where: { id },
     include: {
       owner: { select: { id: true, name: true, email: true } },
+      salesDelegates: { select: { id: true, name: true } },
       priceList: { select: { id: true, name: true } },
       contacts: {
         where: { active: true },
@@ -260,6 +261,23 @@ function assertCanSetBillingMode(user: SessionUser, changing: boolean) {
 }
 
 /** Las condiciones comerciales especiales las fija administración, no el vendedor. */
+function assertCanSetDelegates(user: SessionUser, changing: boolean) {
+  if (changing && user.role !== UserRole.ADMIN) {
+    throw new ForbiddenError("Solo un administrador asigna vendedores delegados.");
+  }
+}
+
+/** Solo un VENDEDOR activo puede ser delegado de un cliente. */
+async function assertDelegatesAreSellers(ids: string[]) {
+  const unique = [...new Set(ids)];
+  const found = await prisma.user.count({
+    where: { id: { in: unique }, role: UserRole.VENDEDOR, active: true },
+  });
+  if (found !== unique.length) {
+    throw new BusinessRuleError("Los vendedores delegados deben ser vendedores activos.");
+  }
+}
+
 function assertCanSetSuperDistributor(user: SessionUser, changing: boolean) {
   if (changing && user.role !== UserRole.ADMIN) {
     throw new ForbiddenError("Solo un administrador puede marcar superdistribuidores.");
@@ -287,8 +305,10 @@ export async function createClient(user: SessionUser, input: ClientCreateInput) 
       await findDefaultPriceList(prisma)
     )?.id;
 
-  const { negotiation, ...clientData } = input;
+  const { negotiation, salesDelegateIds, ...clientData } = input;
   assertCanSetNegotiation(user, negotiation !== undefined && negotiation !== null);
+  assertCanSetDelegates(user, (salesDelegateIds?.length ?? 0) > 0);
+  if (salesDelegateIds?.length) await assertDelegatesAreSellers(salesDelegateIds);
   assertCanSetSuperDistributor(user, clientData.isSuperDistributor === true);
   // Quien no es ADMIN crea con la forma por defecto (la del esquema).
   assertCanSetBillingMode(user, clientData.billingMode !== BillingMode.FACTURA);
@@ -299,6 +319,9 @@ export async function createClient(user: SessionUser, input: ClientCreateInput) 
       ...negotiationColumns(negotiation),
       ownerId,
       priceListId,
+      ...(salesDelegateIds?.length
+        ? { salesDelegates: { connect: salesDelegateIds.map((id) => ({ id })) } }
+        : {}),
       // Si dieron el NIT sin DV, se calcula en vez de dejarlo vacío.
       nitDv: input.nit ? (input.nitDv ?? calculateNitDv(input.nit)) : undefined,
     },
@@ -320,6 +343,7 @@ export async function updateClient(
       isSuperDistributor: true,
       negotiationFirstPct: true,
       negotiationNextPct: true,
+      salesDelegates: { select: { id: true } },
     },
   });
 
@@ -331,7 +355,15 @@ export async function updateClient(
   }
 
   // Reasignar la cartera es decisión de administración.
-  const { ownerId, negotiation, ...rest } = input;
+  const { ownerId, negotiation, salesDelegateIds, ...rest } = input;
+
+  // El formulario reenvía los actuales: solo cuenta si de verdad cambian.
+  const currentDelegates = current.salesDelegates.map((d) => d.id).sort().join(",");
+  const delegatesChange =
+    salesDelegateIds !== undefined &&
+    [...new Set(salesDelegateIds)].sort().join(",") !== currentDelegates;
+  assertCanSetDelegates(user, delegatesChange);
+  if (delegatesChange && salesDelegateIds.length) await assertDelegatesAreSellers(salesDelegateIds);
 
   // El formulario reenvía el valor actual: solo cuenta si de verdad cambia.
   const currentNegotiation =
@@ -366,6 +398,9 @@ export async function updateClient(
       ...rest,
       ...negotiationColumns(negotiation),
       ...(ownerId !== undefined ? { ownerId } : {}),
+      ...(delegatesChange
+        ? { salesDelegates: { set: [...new Set(salesDelegateIds)].map((id) => ({ id })) } }
+        : {}),
       ...(nit ? { nitDv: input.nitDv ?? calculateNitDv(nit) } : {}),
     },
   });

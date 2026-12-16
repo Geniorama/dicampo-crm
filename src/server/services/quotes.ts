@@ -6,7 +6,7 @@ import {
 } from "../errors";
 import { OrderStatus, QuoteStatus, UserRole } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
-import type { SessionUser } from "../guards";
+import { canSeeSale, scopeToOwnSales, type SessionUser } from "../guards";
 import { buildPriceResolver } from "./pricing";
 import { annulDeliveredOrder, changeOrderStatus, createOrder, resolveOrderSeller } from "./orders";
 import { assertClientNotBlocked } from "./receivables";
@@ -45,12 +45,11 @@ import type {
 // Consultas
 // ─────────────────────────────────────────────────────────────
 
-function quoteScope(user: SessionUser) {
-  return user.role === UserRole.VENDEDOR ? { sellerId: user.id } : {};
-}
-
-function assertCanAccess(user: SessionUser, sellerId: string | null) {
-  if (user.role === UserRole.VENDEDOR && sellerId !== user.id) {
+async function assertCanAccess(
+  user: SessionUser,
+  sale: { sellerId: string | null; clientId: string },
+) {
+  if (!(await canSeeSale(user, sale))) {
     throw new ForbiddenError("Esta cotización no es tuya.");
   }
 }
@@ -61,7 +60,7 @@ export async function listQuotes(user: SessionUser, query: QuoteListQuery) {
   const to = day ?? query.to;
 
   const where = {
-    ...quoteScope(user),
+    ...scopeToOwnSales(user),
     ...(status ? { status } : {}),
     ...(clientId ? { clientId } : {}),
     ...(sellerId && user.role !== UserRole.VENDEDOR ? { sellerId } : {}),
@@ -150,7 +149,7 @@ export async function getQuote(user: SessionUser, id: string) {
   });
 
   if (!quote) throw new NotFoundError("La cotización");
-  assertCanAccess(user, quote.sellerId);
+  await assertCanAccess(user, quote);
 
   return quote;
 }
@@ -244,16 +243,22 @@ async function loadClientForQuote(user: SessionUser, clientId: string) {
         orderBy: { isPrimary: "desc" },
         select: { id: true },
       },
+      salesDelegates: { where: { id: user.id }, select: { id: true } },
     },
   });
 
   if (!client) throw new NotFoundError("El cliente");
 
-  if (user.role === UserRole.VENDEDOR && client.ownerId !== user.id) {
+  // Un vendedor delegado le vende al cliente, pero a nombre del responsable.
+  const delegated =
+    user.role === UserRole.VENDEDOR &&
+    client.ownerId !== user.id &&
+    client.salesDelegates.length > 0;
+  if (user.role === UserRole.VENDEDOR && client.ownerId !== user.id && !delegated) {
     throw new ForbiddenError("Este cliente no está en tu cartera.");
   }
 
-  return client;
+  return { ...client, delegated };
 }
 
 type ClientForQuote = Awaited<ReturnType<typeof loadClientForQuote>>;
@@ -483,7 +488,9 @@ export async function prepareQuote(
   const policy = await resolveDiscountPolicy(client, addressId);
   const discount = settleDiscount(policy, input.discountPercent);
 
-  const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId);
+  const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId, {
+    onBehalfOfOwner: client.delegated,
+  });
   const built = await buildQuoteItems(client.priceListId, input.items, discount.pct);
 
   return { client, addressId, policy, discount, sellerId, ...built };

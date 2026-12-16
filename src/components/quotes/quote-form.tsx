@@ -89,6 +89,8 @@ export type QuoteClientOption = {
   notes: string | null;
   contactName: string | null;
   addresses: QuoteClientAddress[];
+  /** El vendedor es delegado del cliente: la venta queda a nombre de este asesor. */
+  fixedSellerId?: string;
 };
 
 export type QuoteVariantOption = {
@@ -233,6 +235,9 @@ export function QuoteForm({
   );
 
   const selectedClient = mode === "ACTUAL" ? clients.find((client) => client.id === clientId) : undefined;
+  // Cliente con asesor fijo (el vendedor es delegado): manda sobre el elegido.
+  const fixedSellerId = selectedClient?.fixedSellerId;
+  const effectiveSellerId = fixedSellerId ?? sellerId;
   const selectedAddress = selectedClient?.addresses.find((address) => address.id === addressId);
   const activePriceListId = mode === "NUEVO" ? newClient.priceListId : (selectedClient?.priceListId ?? "");
 
@@ -423,7 +428,7 @@ export function QuoteForm({
     try {
       const quote = await api.post<{ id: string }>("/api/cotizaciones", {
         ...client,
-        sellerId: sellerId || undefined,
+        sellerId: effectiveSellerId || undefined,
         // El 15 % del cliente nuevo lo fija el servidor.
         discountPercent: mode === "ACTUAL" ? discountPercent : undefined,
         notes: notes || undefined,
@@ -505,13 +510,18 @@ export function QuoteForm({
             {(props) => <Input {...props} type="date" value={today} readOnly className="bg-muted text-muted-foreground" />}
           </Field>
 
-          <Field id="sellerId" label="Asesor" required>
+          <Field
+            id="sellerId"
+            label="Asesor"
+            required
+            hint={fixedSellerId ? "Las ventas a este cliente quedan a nombre de su asesor." : undefined}
+          >
             {(props) => (
               <Select
                 {...props}
-                value={sellerId}
+                value={effectiveSellerId}
                 onChange={(event) => setSellerId(event.target.value)}
-                disabled={!isAdmin}
+                disabled={!isAdmin || Boolean(fixedSellerId)}
               >
                 {advisors.map((advisor) => (
                   <option key={advisor.id} value={advisor.id}>

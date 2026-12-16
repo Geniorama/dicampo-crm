@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireUserPage, SALES_ROLES } from "@/server/guards";
 import { getClient } from "@/server/services/clients";
+import { listSellerOptions } from "@/server/services/orders";
 import { NotFoundError } from "@/server/errors";
 import { PageHeader } from "@/components/layout/page-header";
 import { ClientForm } from "@/components/clients/client-form";
@@ -20,6 +21,13 @@ export default async function EditClientPage({
     if (error instanceof NotFoundError) notFound();
     throw error;
   });
+  // Delegados: vendedores activos distintos del responsable. Solo ADMIN.
+  const delegateOptions =
+    user.role === "ADMIN"
+      ? (await listSellerOptions())
+          .filter((seller) => seller.role === "VENDEDOR" && seller.id !== client.ownerId)
+          .map((seller) => ({ id: seller.id, name: seller.name }))
+      : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -28,6 +36,7 @@ export default async function EditClientPage({
         canEditNegotiation={user.role === "ADMIN"}
         canEditBillingMode={user.role === "ADMIN"}
         canEditSuperDistributor={user.role === "ADMIN"}
+        delegateOptions={delegateOptions}
         client={{
           id: client.id,
           businessName: client.businessName,
@@ -41,6 +50,7 @@ export default async function EditClientPage({
           paymentTerms: client.paymentTerms,
           billingMode: client.billingMode,
           isSuperDistributor: client.isSuperDistributor,
+          salesDelegateIds: client.salesDelegates.map((seller) => seller.id),
           negotiation:
             client.negotiationFirstPct !== null && client.negotiationNextPct !== null
               ? `${client.negotiationFirstPct}-${client.negotiationNextPct}`
