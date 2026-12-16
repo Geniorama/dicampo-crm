@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { api, ApiClientError } from "@/lib/api-client";
-import { toBatches, type BulkActionDef, type BulkRowResult } from "@/lib/bulk";
+import {
+  PURGE_BATCH_SIZE,
+  PURGE_WORD,
+  toBatches,
+  type BulkActionDef,
+  type BulkRowResult,
+} from "@/lib/bulk";
 
 type Selection = {
   enabled: boolean;
@@ -39,12 +45,15 @@ export function BulkTable({
   entity,
   ids,
   actions,
+  purgeAll,
   children,
 }: {
   entity: string;
   /** Filas visibles: la selección nunca incluye algo que no se vea. */
   ids: string[];
   actions: BulkActionDef[];
+  /** Ofrece "Eliminar todo el módulo" (solo ADMIN; el servidor lo vuelve a exigir). */
+  purgeAll?: { warning: string };
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -55,6 +64,10 @@ export function BulkTable({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<BulkRowResult[] | null>(null);
+  const [typed, setTyped] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  /** Panel de "Eliminar todo": null cerrado; count = registros del módulo. */
+  const [purgePanel, setPurgePanel] = useState<{ count: number } | null>(null);
 
   const selected = new Set(ids.filter((id) => picked.has(id)));
   const definition = actions.find((item) => item.action === actionKey);
@@ -84,7 +97,83 @@ export function BulkTable({
     setActionKey(key);
     setValues({});
     setConfirming(false);
+    setTyped("");
     setError(null);
+  }
+
+  /** Ejecuta una acción sobre ids, por lotes, juntando el informe. */
+  async function runBatches(def: BulkActionDef, targets: string[], extra: Record<string, string>) {
+    const done: BulkRowResult[] = [];
+    const total = targets.length;
+    setProgress({ done: 0, total });
+    try {
+      // Por lotes, para no rebasar el tiempo de una función del servidor.
+      for (const batch of toBatches(targets, def.batchSize)) {
+        done.push(
+          ...(await api.post<BulkRowResult[]>(`/api/masivo/${entity}`, {
+            ...extra,
+            action: def.action,
+            ids: batch,
+          })),
+        );
+        setProgress({ done: done.length, total });
+      }
+      return { done, failed: null as string | null };
+    } catch (cause) {
+      return {
+        done,
+        failed:
+          cause instanceof ApiClientError ? cause.message : "No se pudo completar la operación.",
+      };
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function openPurgeAll() {
+    setBusy(true);
+    setError(null);
+    setResults(null);
+    setTyped("");
+    try {
+      const { count } = await api.get<{ count: number }>(`/api/masivo/${entity}/todo`);
+      setPurgePanel({ count });
+    } catch (cause) {
+      setError(cause instanceof ApiClientError ? cause.message : "No se pudo contar el módulo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyPurgeAll() {
+    setBusy(true);
+    setError(null);
+    let done: BulkRowResult[] = [];
+    try {
+      const { ids: all } = await api.post<{ ids: string[] }>(`/api/masivo/${entity}/todo`, {
+        confirm: typed,
+      });
+      const outcome = await runBatches(
+        {
+          action: "eliminar",
+          label: "Eliminar definitivamente",
+          batchSize: PURGE_BATCH_SIZE,
+        },
+        all,
+        { confirm: typed },
+      );
+      done = outcome.done;
+      if (outcome.failed) setError(outcome.failed);
+      setPurgePanel(null);
+      setPicked(new Set());
+      setTyped("");
+    } catch (cause) {
+      setError(cause instanceof ApiClientError ? cause.message : "No se pudo eliminar el módulo.");
+    } finally {
+      setBusy(false);
+      setResults(done.length > 0 ? done : null);
+      if (done.length > 0) router.refresh();
+    }
   }
 
   function setValue(name: string, value: string) {
@@ -96,31 +185,21 @@ export function BulkTable({
     if (!definition) return;
     setBusy(true);
     setError(null);
-    const done: BulkRowResult[] = [];
-    try {
-      // Por lotes, para no rebasar el tiempo de una función del servidor.
-      for (const batch of toBatches([...selected])) {
-        done.push(
-          ...(await api.post<BulkRowResult[]>(`/api/masivo/${entity}`, {
-            ...values,
-            action: definition.action,
-            ids: batch,
-          })),
-        );
-      }
+    const extra = definition.confirmWord ? { ...values, confirm: typed } : values;
+    const { done, failed } = await runBatches(definition, [...selected], extra);
+    if (failed) {
+      setError(failed);
+      setConfirming(false);
+    } else {
       setPicked(new Set());
       choose("");
-    } catch (cause) {
-      setError(
-        cause instanceof ApiClientError ? cause.message : "No se pudo completar la operación.",
-      );
-      setConfirming(false);
-    } finally {
-      setBusy(false);
-      setResults(done.length > 0 ? done : null);
-      if (done.length > 0) router.refresh();
     }
+    setBusy(false);
+    setResults(done.length > 0 ? done : null);
+    if (done.length > 0) router.refresh();
   }
+
+  const wordOk = (word?: string) => !word || typed.trim() === word;
 
   const detail = results?.filter((row) => row.outcome === "error" || row.message) ?? [];
   const totals = (Object.keys(OUTCOME_LABEL) as BulkRowResult["outcome"][])
@@ -132,6 +211,55 @@ export function BulkTable({
 
   return (
     <SelectionContext.Provider value={selection}>
+      {purgeAll && selection.enabled && (
+        <div className="border-b border-border px-4 py-2">
+          {!purgePanel ? (
+            <div className="flex justify-end">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={openPurgeAll}>
+                Eliminar todo el módulo
+              </Button>
+            </div>
+          ) : (
+            <div
+              role="alertdialog"
+              aria-label="Eliminar todo el módulo"
+              className="flex flex-wrap items-center gap-3 rounded-md bg-destructive-subtle px-4 py-3 text-sm text-destructive"
+            >
+              <p className="min-w-56 flex-1">
+                <strong>
+                  Eliminar todo el módulo: {purgePanel.count}{" "}
+                  {purgePanel.count === 1 ? "registro" : "registros"}, no solo los de esta página.
+                </strong>{" "}
+                {purgeAll.warning}
+              </p>
+              <ConfirmWordInput
+                word={PURGE_WORD}
+                value={typed}
+                onChange={setTyped}
+                disabled={busy}
+              />
+              <Button
+                variant="destructive"
+                disabled={busy || purgePanel.count === 0 || !wordOk(PURGE_WORD)}
+                onClick={applyPurgeAll}
+              >
+                {busy ? <ProgressLabel progress={progress} /> : "Eliminar todo"}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setPurgePanel(null);
+                  setTyped("");
+                }}
+              >
+                Volver
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {selected.size > 0 && (
         <div
           role="region"
@@ -207,12 +335,20 @@ export function BulkTable({
                 {definition.label}: se aplicará a {selected.size}{" "}
                 {selected.size === 1 ? "registro" : "registros"}. {definition.warning}
               </p>
+              {definition.confirmWord && (
+                <ConfirmWordInput
+                  word={definition.confirmWord}
+                  value={typed}
+                  onChange={setTyped}
+                  disabled={busy}
+                />
+              )}
               <Button
                 variant={definition.destructive ? "destructive" : "primary"}
-                disabled={busy}
+                disabled={busy || !wordOk(definition.confirmWord)}
                 onClick={apply}
               >
-                {busy ? "Aplicando…" : "Confirmar"}
+                {busy ? <ProgressLabel progress={progress} /> : "Confirmar"}
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
                 Volver
@@ -248,6 +384,43 @@ export function BulkTable({
 
       {children}
     </SelectionContext.Provider>
+  );
+}
+
+/** Casilla de texto donde se escribe la palabra que confirma. */
+function ConfirmWordInput({
+  word,
+  value,
+  onChange,
+  disabled,
+}: {
+  word: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="text-xs font-medium">
+      Escribe {word} para confirmar
+      <Input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={word}
+        className="mt-1 w-40"
+      />
+    </label>
+  );
+}
+
+function ProgressLabel({ progress }: { progress: { done: number; total: number } | null }) {
+  if (!progress || progress.total === 0) return <>Aplicando…</>;
+  return (
+    <>
+      Aplicando {progress.done} de {progress.total}…
+    </>
   );
 }
 

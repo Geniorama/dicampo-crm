@@ -27,8 +27,14 @@ const reason = z.string().trim().min(3, "Escribe el motivo.").max(500);
 const yesNo = z.enum(["si", "no"]);
 const accounting = z.enum([QuoteStatus.PENDIENTE_FACTURAR, QuoteStatus.FACTURADO]);
 
+/** Eliminar definitivamente exige escribir la palabra, también por API. */
+export const confirmPurge = z.literal("ELIMINAR", {
+  message: 'Escribe ELIMINAR para confirmar.',
+});
 const action = <A extends string, S extends z.ZodRawShape>(name: A, shape: S) =>
   z.object({ ids, action: z.literal(name), ...shape });
+
+const purge = () => action("eliminar", { confirm: confirmPurge });
 
 export const bulkSchemas = {
   clientes: z.discriminatedUnion("action", [
@@ -39,16 +45,19 @@ export const bulkSchemas = {
     action("facturacion", { billingMode: z.enum(BillingMode) }),
     action("plazo", { paymentTerms: z.enum(PaymentTerms) }),
     action("borrar", {}),
+    purge(),
   ]),
   cotizaciones: z.discriminatedUnion("action", [
     action("estado", { status: accounting }),
     action("borrar", { reason }),
+    purge(),
   ]),
   pedidos: z.discriminatedUnion("action", [
     action("vendedor", { sellerId: id }),
     action("estado", { status: accounting }),
     action("alistar", {}),
     action("borrar", { reason }),
+    purge(),
   ]),
   productos: z.discriminatedUnion("action", [
     action("activo", { active: yesNo }),
@@ -64,6 +73,7 @@ export const bulkSchemas = {
         .refine((value) => value !== 0, "Indica un porcentaje distinto de cero."),
     }),
     action("borrar", {}),
+    purge(),
   ]),
   lotes: z.discriminatedUnion("action", [
     action("bloquear", {}),
@@ -76,6 +86,7 @@ export const bulkSchemas = {
     action("vehiculo", { vehicle: z.string().trim().min(1, "Indica el vehículo.").max(100) }),
     action("cancelar", {}),
     action("borrar", {}),
+    purge(),
   ]),
   usuarios: z.discriminatedUnion("action", [
     action("rol", {
@@ -92,3 +103,6 @@ export type BulkInput<E extends BulkEntity> = z.output<(typeof bulkSchemas)[E]>;
 export function isBulkEntity(value: string): value is BulkEntity {
   return Object.hasOwn(bulkSchemas, value);
 }
+
+/** "Eliminar todo el módulo": la confirmación viaja también al servidor. */
+export const purgeAllSchema = z.object({ confirm: confirmPurge });
