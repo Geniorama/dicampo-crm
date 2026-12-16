@@ -50,6 +50,8 @@ model User {
   accounts         Account[]
   sessions         Session[]
   ownedClients     Client[]          @relation("ClientOwner")
+  /// Clientes a los que vende a nombre de su responsable (ver Client.salesDelegates).
+  delegatedClients Client[]          @relation("ClientSalesDelegates")
   opportunities    Opportunity[]
   activities       Activity[]
   soldOrders       Order[]           @relation("OrderSeller")
@@ -206,15 +208,18 @@ model Client {
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
-  owner         User?                  @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  priceList     PriceList?             @relation(fields: [priceListId], references: [id], onDelete: SetNull)
-  addresses     ClientAddress[]
-  contacts      Contact[]
-  opportunities Opportunity[]
-  activities    Activity[]
-  orders        Order[]
-  quotes        Quote[]
-  conversations WhatsappConversation[]
+  owner          User?                  @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Vendedores que también le venden a este cliente sin que sea de su cartera:
+  /// la venta queda siempre a nombre del responsable (`ownerId`). Solo ADMIN.
+  salesDelegates User[]                 @relation("ClientSalesDelegates")
+  priceList      PriceList?             @relation(fields: [priceListId], references: [id], onDelete: SetNull)
+  addresses      ClientAddress[]
+  contacts       Contact[]
+  opportunities  Opportunity[]
+  activities     Activity[]
+  orders         Order[]
+  quotes         Quote[]
+  conversations  WhatsappConversation[]
 
   @@index([status, type])
   @@index([ownerId])

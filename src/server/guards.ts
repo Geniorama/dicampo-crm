@@ -132,6 +132,53 @@ export function scopeToOwnPortfolio(
   return user.role === UserRole.VENDEDOR ? { ownerId: user.id } : {};
 }
 
+/**
+ * Clientes a los que un VENDEDOR le puede vender: los de su cartera y aquellos
+ * donde un ADMIN lo nombró vendedor delegado (`Client.salesDelegates`).
+ * Para filtrar `Client`.
+ */
+export function scopeToSellableClients(
+  user: SessionUser,
+): { OR: [{ ownerId: string }, { salesDelegates: { some: { id: string } } }] } | Record<string, never> {
+  return user.role === UserRole.VENDEDOR
+    ? { OR: [{ ownerId: user.id }, { salesDelegates: { some: { id: user.id } } }] }
+    : {};
+}
+
+/**
+ * Ventas (cotizaciones o pedidos) que ve un VENDEDOR: las suyas y las de los
+ * clientes donde es delegado, que quedan a nombre del responsable.
+ */
+export function scopeToOwnSales(
+  user: SessionUser,
+):
+  | { OR: [{ sellerId: string }, { client: { salesDelegates: { some: { id: string } } } }] }
+  | Record<string, never> {
+  return user.role === UserRole.VENDEDOR
+    ? {
+        OR: [
+          { sellerId: user.id },
+          { client: { salesDelegates: { some: { id: user.id } } } },
+        ],
+      }
+    : {};
+}
+
+/**
+ * ¿Puede este usuario ver una venta? Un VENDEDOR, si es suya o si es
+ * delegado del cliente. Los demás roles con acceso al módulo, siempre.
+ */
+export async function canSeeSale(
+  user: SessionUser,
+  sale: { sellerId: string | null; clientId: string },
+): Promise<boolean> {
+  if (user.role !== UserRole.VENDEDOR || sale.sellerId === user.id) return true;
+  const delegated = await prisma.client.count({
+    where: { id: sale.clientId, salesDelegates: { some: { id: user.id } } },
+  });
+  return delegated > 0;
+}
+
 /** Roles que pueden operar inventario. */
 export const INVENTORY_ROLES = [UserRole.BODEGA] as const;
 
