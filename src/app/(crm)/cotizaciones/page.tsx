@@ -5,6 +5,7 @@ import { requireUserPage, SALES_ROLES } from "@/server/guards";
 import { listQuotes } from "@/server/services/quotes";
 import { quoteListQuerySchema } from "@/server/validators/quotes";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { PURGE_WARNING } from "@/lib/bulk";
 import { quoteBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { ImportLink } from "@/components/import/import-link";
@@ -104,7 +105,7 @@ export default async function QuotesPage({
             description="Ajusta los filtros o registra una venta nueva."
           />
         ) : (
-          <BulkTable entity="cotizaciones" ids={items.map((quote) => quote.id)} actions={user.role === "ADMIN" ? quoteBulkActions : []}>
+          <BulkTable entity="cotizaciones" ids={items.map((quote) => quote.id)} actions={user.role === "ADMIN" ? quoteBulkActions : []} purgeAll={{ warning: PURGE_WARNING.cotizaciones }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

@@ -5,6 +5,7 @@ import { requireUserPage, isAdmin, ROUTE_PLANNING_ROLES, DISPATCH_ROLES } from "
 import { listRoutes } from "@/server/services/routes";
 import { routeListQuerySchema } from "@/server/validators/routes";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { PURGE_WARNING } from "@/lib/bulk";
 import { routeBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
@@ -118,7 +119,7 @@ export default async function RoutesPage({
             description="Crea una ruta para agrupar los pedidos de un día de reparto."
           />
         ) : (
-          <BulkTable entity="rutas" ids={routes.map((route) => route.id)} actions={bulkActions}>
+          <BulkTable entity="rutas" ids={routes.map((route) => route.id)} actions={bulkActions} purgeAll={{ warning: PURGE_WARNING.rutas }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

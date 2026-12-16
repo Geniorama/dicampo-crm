@@ -6,6 +6,7 @@ import { requireUserPage, SALES_ROLES } from "@/server/guards";
 import { listClients } from "@/server/services/clients";
 import { clientListQuerySchema } from "@/server/validators/clients";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { PURGE_WARNING } from "@/lib/bulk";
 import { clientBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
@@ -152,7 +153,7 @@ export default async function ClientsPage({
             description="Ajusta los filtros o registra un cliente nuevo."
           />
         ) : (
-          <BulkTable entity="clientes" ids={items.map((client) => client.id)} actions={bulkActions}>
+          <BulkTable entity="clientes" ids={items.map((client) => client.id)} actions={bulkActions} purgeAll={{ warning: PURGE_WARNING.clientes }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

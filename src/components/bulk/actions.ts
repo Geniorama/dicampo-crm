@@ -1,5 +1,5 @@
 import { isAssignableRole } from "@/lib/agent";
-import type { BulkActionDef, BulkField } from "@/lib/bulk";
+import { PURGE_WARNING, purgeAction, type BulkActionDef, type BulkField } from "@/lib/bulk";
 import {
   BILLING_MODE_LABEL,
   CLIENT_STATUS_LABEL,
@@ -79,6 +79,7 @@ export async function clientBulkActions(): Promise<BulkActionDef[]> {
       warning:
         "Los que no tienen historia se eliminan con sus contactos y sedes; los demás quedan Inactivos.",
     },
+    purgeAction(PURGE_WARNING.clientes),
   ];
 }
 
@@ -95,6 +96,7 @@ export const quoteBulkActions: BulkActionDef[] = [
     fields: [reason],
     warning: "Anular cancela el pedido y devuelve el inventario. No se puede deshacer.",
   },
+  purgeAction(PURGE_WARNING.cotizaciones),
 ];
 
 export async function orderBulkActions(): Promise<BulkActionDef[]> {
@@ -119,6 +121,7 @@ export async function orderBulkActions(): Promise<BulkActionDef[]> {
       warning:
         "Cancela el pedido (y anula su cotización) y devuelve el inventario. No se puede deshacer.",
     },
+    purgeAction(PURGE_WARNING.pedidos),
   ];
 }
 
@@ -159,6 +162,7 @@ export async function productBulkActions(): Promise<BulkActionDef[]> {
       warning:
         "Los que no tienen ventas ni inventario se eliminan con sus precios; los demás quedan inactivos.",
     },
+    purgeAction(PURGE_WARNING.productos),
   ];
 }
 
@@ -205,6 +209,7 @@ export async function routeBulkActions(): Promise<BulkActionDef[]> {
       destructive: true,
       warning: "Las rutas sin pedidos ni intentos de entrega se eliminan (también las recurrentes ya vencidas o pausadas); las demás quedan canceladas.",
     },
+    purgeAction(PURGE_WARNING.rutas),
   ];
 }
 
