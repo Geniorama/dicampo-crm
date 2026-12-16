@@ -4,6 +4,7 @@ import { requireUserPage, ORDER_ROLES } from "@/server/guards";
 import { groupByZone, listOrderBoard, sumByFlavor, type OrderBoardRow } from "@/server/services/order-board";
 import { orderBoardQuerySchema } from "@/server/validators/order-board";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { PURGE_WARNING } from "@/lib/bulk";
 import { orderBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { DispatchNoteCell } from "@/components/orders/dispatch-note-cell";
@@ -227,7 +228,7 @@ export default async function OrdersPage({
           </Button>
         </form>
 
-        <BulkTable entity="pedidos" ids={selectableIds} actions={bulkActions}>
+        <BulkTable entity="pedidos" ids={selectableIds} actions={bulkActions} purgeAll={{ warning: PURGE_WARNING.pedidos }}>
         {rows.length === 0 ? (
           <EmptyState
             title="No hay pedidos que coincidan"

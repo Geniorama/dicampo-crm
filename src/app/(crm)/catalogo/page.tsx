@@ -5,6 +5,7 @@ import { requireAdminPage, isAdmin } from "@/server/guards";
 import { listProducts } from "@/server/services/catalog";
 import { productListQuerySchema } from "@/server/validators/catalog";
 import { BulkCell, BulkHeaderCell, BulkTable } from "@/components/bulk/bulk-table";
+import { PURGE_WARNING } from "@/lib/bulk";
 import { productBulkActions } from "@/components/bulk/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { ImportLink } from "@/components/import/import-link";
@@ -128,7 +129,7 @@ export default async function CatalogPage({
             description="Ejecuta el seed para cargar el catálogo de sabores, o ajusta los filtros."
           />
         ) : (
-          <BulkTable entity="productos" ids={products.map((product) => product.id)} actions={bulkActions}>
+          <BulkTable entity="productos" ids={products.map((product) => product.id)} actions={bulkActions} purgeAll={{ warning: PURGE_WARNING.productos }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

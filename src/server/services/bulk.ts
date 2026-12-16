@@ -18,6 +18,7 @@ import { changeOrderSeller, changeOrderStatus, listSellerOptions } from "./order
 import { bulkUpdatePrices } from "./pricing";
 import { changeQuoteStatus } from "./quotes";
 import { changeRouteStatus, todayInBogota, updateRoute } from "./routes";
+import { purgeClient, purgeOrder, purgeProduct, purgeQuote, purgeRoute } from "./purge";
 import { updateUser } from "./users";
 
 /**
@@ -121,6 +122,9 @@ async function clients(user: SessionUser, input: BulkInput<"clientes">) {
         await prisma.client.delete({ where: { id } });
         return { label, outcome: "borrado" };
       }
+      case "eliminar":
+        await purgeClient(id);
+        return { label, outcome: "borrado" };
     }
     return { label, outcome: "actualizado" };
   });
@@ -138,6 +142,10 @@ async function quotes(user: SessionUser, input: BulkInput<"cotizaciones">) {
     if (input.action === "estado") {
       await changeQuoteStatus(user, id, { status: input.status });
       return { label: quote.code, outcome: "actualizado" };
+    }
+    if (input.action === "eliminar") {
+      await purgeQuote(id);
+      return { label: quote.code, outcome: "borrado" };
     }
     await changeQuoteStatus(user, id, { status: QuoteStatus.ANULADO, reason: input.reason });
     return { label: quote.code, outcome: "anulado" };
@@ -189,6 +197,9 @@ async function orders(user: SessionUser, input: BulkInput<"pedidos">) {
           });
         }
         return { label, outcome: "anulado" };
+      case "eliminar":
+        await purgeOrder(id);
+        return { label, outcome: "borrado" };
     }
     return { label, outcome: "actualizado" };
   });
@@ -261,6 +272,9 @@ async function products(input: BulkInput<"productos">) {
         await prisma.product.delete({ where: { id } });
         return { label, outcome: "borrado" };
       }
+      case "eliminar":
+        await purgeProduct(id);
+        return { label, outcome: "borrado" };
     }
     return { label, outcome: "actualizado" };
   });
@@ -399,6 +413,14 @@ async function routes(user: SessionUser, input: BulkInput<"rutas">) {
         await changeRouteStatus(user, id, { status: RouteStatus.CANCELADA });
         return { label, outcome: "anulado", message: "No se eliminó: quedó cancelada." };
       }
+      case "eliminar":
+        if (await purgeRoute(id)) return { label, outcome: "borrado" };
+        return {
+          label,
+          outcome: "anulado",
+          message:
+            "Es de una programación activa: quedó cancelada y sin pedidos para que no se regenere.",
+        };
     }
     return { label, outcome: "actualizado" };
   });
