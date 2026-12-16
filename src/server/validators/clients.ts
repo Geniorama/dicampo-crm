@@ -61,6 +61,11 @@ const clientBaseSchema = z
     creditLimit: z.coerce.number().min(0, "El cupo no puede ser negativo").default(0),
     /** Uno de los 8 superdistribuidores. Sin default: un PATCH parcial no debe apagarlo. */
     isSuperDistributor: z.boolean().optional(),
+    /**
+     * Vendedores delegados: le venden al cliente y la venta queda a nombre del
+     * responsable. Solo ADMIN. Sin default: un PATCH parcial no debe vaciarlos.
+     */
+    salesDelegateIds: z.array(z.string().cuid()).max(20).optional(),
     /** Negociación especial "15-10": 15 % el primer pedido de cada sede, 10 % después. Vacío la quita. */
     negotiation: z
       .string()

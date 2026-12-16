@@ -1,7 +1,7 @@
 import { prisma } from "../db";
-import { OrderStatus, QuoteStatus, RouteStatus, UserRole } from "@/generated/prisma/enums";
+import { OrderStatus, QuoteStatus, RouteStatus } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
-import type { SessionUser } from "../guards";
+import { scopeToOwnSales, type SessionUser } from "../guards";
 import { DELIVERY_ZONES, zoneForLocality, type DeliveryZoneKey } from "@/lib/delivery-zones";
 import { endOfBusinessDay, type OrderBoardQuery } from "../validators/order-board";
 
@@ -68,8 +68,8 @@ export async function listOrderBoard(user: SessionUser, query: OrderBoardQuery) 
       view === "lista"
         ? { not: OrderStatus.CANCELADO }
         : { notIn: [OrderStatus.CANCELADO, OrderStatus.ENTREGADO] },
-    ...(user.role === UserRole.VENDEDOR ? { sellerId: user.id } : {}),
     AND: [
+      scopeToOwnSales(user),
       {
         OR: [
           { quote: { is: { status: { not: QuoteStatus.ANULADO } } } },

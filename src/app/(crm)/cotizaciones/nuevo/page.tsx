@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireUserPage, SALES_ROLES, scopeToOwnPortfolio } from "@/server/guards";
+import { requireUserPage, SALES_ROLES, scopeToSellableClients } from "@/server/guards";
 import { prisma } from "@/server/db";
 import { listSellableVariants } from "@/server/services/catalog";
 import { getStockSummary } from "@/server/services/inventory";
@@ -28,7 +28,7 @@ export default async function NewQuotePage({
   const [clients, variants, priceLists, priceItems, stock, sellers] = await Promise.all([
     prisma.client.findMany({
       where: {
-        ...scopeToOwnPortfolio(user),
+        ...scopeToSellableClients(user),
         status: { in: ["ACTIVO", "PROSPECTO"] },
       },
       orderBy: { businessName: "asc" },
@@ -43,6 +43,7 @@ export default async function NewQuotePage({
         email: true,
         notes: true,
         isSuperDistributor: true,
+        ownerId: true,
         priceListId: true,
         billingMode: true,
         contacts: {
@@ -80,7 +81,7 @@ export default async function NewQuotePage({
           where: {
             clientId,
             status: { in: ["CONFIRMADO", "EN_PREPARACION", "DESPACHADO", "ENTREGADO"] },
-            client: scopeToOwnPortfolio(user),
+            client: scopeToSellableClients(user),
           },
           orderBy: { orderDate: "desc" },
           select: { items: { select: { variantId: true, quantity: true } } },
@@ -126,11 +127,20 @@ export default async function NewQuotePage({
       ? [client.contacts[0].firstName, client.contacts[0].lastName].filter(Boolean).join(" ")
       : null,
     addresses: client.addresses,
+    // Vendedor delegado: la venta es del responsable del cliente, sin elegir.
+    fixedSellerId:
+      user.role === "VENDEDOR" && client.ownerId && client.ownerId !== user.id
+        ? client.ownerId
+        : undefined,
   }));
 
   // Un vendedor solo cotiza a su nombre; un administrador elige el asesor.
+  // Los responsables de los clientes donde es delegado se muestran, fijos.
+  const fixedSellers = new Set(clientOptions.map((client) => client.fixedSellerId));
   const advisors = sellers
-    .filter((seller) => user.role === "ADMIN" || seller.id === user.id)
+    .filter(
+      (seller) => user.role === "ADMIN" || seller.id === user.id || fixedSellers.has(seller.id),
+    )
     .map((seller) => ({ id: seller.id, name: seller.name }));
 
   // Existencias vigentes (lotes DISPONIBLES con saldo) por variante y, en kilos

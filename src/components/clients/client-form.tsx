@@ -36,6 +36,11 @@ type Props = {
   canEditBillingMode?: boolean;
   /** Solo administración marca a los superdistribuidores. */
   canEditSuperDistributor?: boolean;
+  /**
+   * Vendedores que se pueden nombrar delegados (solo administración, al
+   * editar): le venden al cliente y la venta queda a nombre del responsable.
+   */
+  delegateOptions?: { id: string; name: string }[];
 };
 
 export function ClientForm({
@@ -43,6 +48,7 @@ export function ClientForm({
   canEditNegotiation = false,
   canEditBillingMode = false,
   canEditSuperDistributor = false,
+  delegateOptions,
 }: Props) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
@@ -69,6 +75,7 @@ export function ClientForm({
       paymentTerms: client?.paymentTerms ?? "CONTADO",
       billingMode: client?.billingMode ?? "FACTURA",
       isSuperDistributor: client?.isSuperDistributor ?? false,
+      salesDelegateIds: client?.salesDelegateIds,
       negotiation: client?.negotiation ?? undefined,
       creditLimit: client?.creditLimit ?? 0,
       notes: client?.notes ?? undefined,
@@ -241,6 +248,29 @@ export function ClientForm({
                 </span>
               </span>
             </label>
+          )}
+
+          {delegateOptions && delegateOptions.length > 0 && (
+            <fieldset className="space-y-2 sm:col-span-2">
+              <legend className="text-sm font-medium">Vendedores delegados</legend>
+              <p className="text-xs text-muted-foreground">
+                También le pueden vender a este cliente; la venta queda a nombre de su
+                responsable.
+              </p>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {delegateOptions.map((seller) => (
+                  <label key={seller.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      value={seller.id}
+                      {...register("salesDelegateIds")}
+                    />
+                    {seller.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
 
           {canEditNegotiation && (

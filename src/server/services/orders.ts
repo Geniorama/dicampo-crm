@@ -7,7 +7,7 @@ import {
   NotFoundError,
 } from "../errors";
 import { UserRole, OrderStatus, QuoteStatus, StockMovementType } from "@/generated/prisma/enums";
-import type { SessionUser } from "../guards";
+import { canSeeSale, scopeToOwnSales, type SessionUser } from "../guards";
 import { buildPriceResolver } from "./pricing";
 import { allocateStockForOrder, returnStockForOrder } from "./inventory";
 import { recordPayment } from "./receivables";
@@ -34,12 +34,12 @@ import type {
 // Consultas
 // ─────────────────────────────────────────────────────────────
 
-function orderScope(user: SessionUser) {
-  return user.role === UserRole.VENDEDOR ? { sellerId: user.id } : {};
-}
-
-function assertCanAccess(user: SessionUser, sellerId: string | null) {
-  if (user.role === UserRole.VENDEDOR && sellerId !== user.id) {
+/** Un VENDEDOR opera sus pedidos y los de los clientes donde es delegado. */
+async function assertCanAccess(
+  user: SessionUser,
+  order: { sellerId: string | null; clientId: string },
+) {
+  if (!(await canSeeSale(user, order))) {
     throw new ForbiddenError("Este pedido no es tuyo.");
   }
 }
@@ -49,7 +49,7 @@ export async function listOrders(user: SessionUser, query: OrderListQuery) {
     query;
 
   const where = {
-    ...orderScope(user),
+    ...scopeToOwnSales(user),
     ...(status ? { status } : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(clientId ? { clientId } : {}),
@@ -139,7 +139,7 @@ export async function getOrder(user: SessionUser, id: string) {
   });
 
   if (!order) throw new NotFoundError("El pedido");
-  assertCanAccess(user, order.sellerId);
+  await assertCanAccess(user, order);
 
   return order;
 }
@@ -230,7 +230,8 @@ const SELLER_ROLES: UserRole[] = [UserRole.VENDEDOR, UserRole.ADMIN];
 /**
  * Decide a qué asesor se atribuye un pedido.
  *
- * Un VENDEDOR siempre vende a su nombre. Quien registra por otro (ADMIN)
+ * Un VENDEDOR vende a su nombre, salvo que sea delegado del cliente
+ * (`Client.salesDelegates`): entonces la venta es del responsable. Quien registra por otro (ADMIN)
  * puede elegir; si no elige, la venta es del responsable del cliente, que es
  * a quien le cuenta para sus metas. Sin responsable, de quien la registra.
  */
@@ -239,9 +240,32 @@ export async function resolveOrderSeller(
   requestedId: string | undefined,
   clientOwnerId: string | null,
   // Una venta pasada sí puede ser de alguien que ya se fue.
-  { allowInactive = false }: { allowInactive?: boolean } = {},
+  {
+    allowInactive = false,
+    onBehalfOfOwner = false,
+  }: {
+    allowInactive?: boolean;
+    /** Un VENDEDOR delegado del cliente: la venta se atribuye al responsable. */
+    onBehalfOfOwner?: boolean;
+  } = {},
 ): Promise<string> {
   if (user.role === UserRole.VENDEDOR) {
+    if (onBehalfOfOwner && clientOwnerId) {
+      // Vendedor delegado: la venta es del responsable del cliente, sin elegir.
+      if (requestedId && requestedId !== clientOwnerId && requestedId !== user.id) {
+        throw new ForbiddenError("La venta a este cliente queda a nombre de su responsable.");
+      }
+      const owner = await prisma.user.findUnique({
+        where: { id: clientOwnerId },
+        select: { active: true, role: true },
+      });
+      if (!owner?.active || !SELLER_ROLES.includes(owner.role)) {
+        throw new BusinessRuleError(
+          "El responsable de este cliente no está activo: pide a un administrador que lo reasigne.",
+        );
+      }
+      return clientOwnerId;
+    }
     if (requestedId && requestedId !== user.id) {
       throw new ForbiddenError("Un vendedor solo registra pedidos a su nombre.");
     }
@@ -286,6 +310,7 @@ export async function createOrder(user: SessionUser, input: OrderCreateInput) {
     select: {
       id: true,
       ownerId: true,
+      salesDelegates: { where: { id: user.id }, select: { id: true } },
       status: true,
       paymentTerms: true,
       priceListId: true,
@@ -299,7 +324,12 @@ export async function createOrder(user: SessionUser, input: OrderCreateInput) {
 
   if (!client) throw new NotFoundError("El cliente");
 
-  if (user.role === UserRole.VENDEDOR && client.ownerId !== user.id) {
+  // Un vendedor delegado del cliente le vende, a nombre del responsable.
+  const delegated =
+    user.role === UserRole.VENDEDOR &&
+    client.ownerId !== user.id &&
+    client.salesDelegates.length > 0;
+  if (user.role === UserRole.VENDEDOR && client.ownerId !== user.id && !delegated) {
     throw new ForbiddenError("Este cliente no está en tu cartera.");
   }
 
@@ -315,7 +345,9 @@ export async function createOrder(user: SessionUser, input: OrderCreateInput) {
     throw new BusinessRuleError("La sede de entrega no pertenece a este cliente.");
   }
 
-  const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId);
+  const sellerId = await resolveOrderSeller(user, input.sellerId, client.ownerId, {
+    onBehalfOfOwner: delegated,
+  });
   const { totals, data } = await buildOrderItems(client.priceListId, input.items);
 
   const created = await prisma.order.create({
@@ -545,12 +577,13 @@ export async function updateOrder(
       id: true,
       status: true,
       sellerId: true,
+      clientId: true,
       client: { select: { id: true, priceListId: true } },
     },
   });
 
   if (!order) throw new NotFoundError("El pedido");
-  assertCanAccess(user, order.sellerId);
+  await assertCanAccess(user, order);
 
   if (order.status !== OrderStatus.BORRADOR) {
     throw new BusinessRuleError(
@@ -705,13 +738,14 @@ export async function changeOrderStatus(
       id: true,
       status: true,
       sellerId: true,
+      clientId: true,
       stockAppliedAt: true,
       items: { select: { id: true } },
     },
   });
 
   if (!order) throw new NotFoundError("El pedido");
-  assertCanAccess(user, order.sellerId);
+  await assertCanAccess(user, order);
 
   if (order.status === input.status) return order;
 
